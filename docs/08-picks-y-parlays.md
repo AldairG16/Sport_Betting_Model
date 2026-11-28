@@ -62,6 +62,7 @@ pena solo si PlayDoit lo paga a -260 o mejor", "no llega a muy favorito para est
   quepan (en orden de hora), uno de 6 con los 6 más fuertes y uno de 9 con los 9 más fuertes, juntando los
   dos días y con los 🎯 de las 12 ligas nuevas también. Un partido antes de las 5:00 de México no entra.
 - Cada pierna es el 🎯 de su partido. Se fija al empezar la primera pierna y se avisa una vez por Telegram.
+  Desde v2.18.0 (28-nov-26) espera la alineación de los partidos de su primera hora (abajo).
 - **El gemelo de otros mercados, solo para medir** (desde v2.16.0, 25-nov-26; abajo): cada parlay con bono
   tiene uno con los mismos partidos y la apuesta más segura de otro mercado. No se recomienda ni va a
   Telegram; se ve en la pestaña Parlay, comparado con su parlay con bono.
@@ -603,6 +604,26 @@ Lo que eligió el dueño (1b, 2c, 3a, 4a):
     terminados, `dashboard.parlay.paired`), cuántos ganó cada uno y cuánto dejarían apostando 50; abajo, los
     gemelos por jugar y terminados (`/api/board/parlay?rule=medir`). La pestaña normal ya no lee los de la
     regla vieja ('seguro').
+- **Esperar la alineación de la primera hora, 28-nov-2026 (v2.18.0).** El dueño: "el programa sigue tomando
+  como favorito al Bayern cuando sus delanteros no son conocidos… ¿qué pasa ahí?". El pick solo sí lo vio
+  (a las 8:01, Kane, Olise, Upamecano y Laimer fuera: sin 🎯 y con la marca), pero el de 3 de las 8:00
+  (Frosinone, Bayern, Mainz) y el de 9 se fijaron a las 7:31, porque su primer partido era a las 8:00 y a
+  esa hora ESPN solo tenía la alineación del Frosinone. Hamburgo 0-0 Bayern: perdieron solo por él
+  (Frosinone 3-0, Mainz 2-1, Leeds 3-0). Desde el 6-nov, de 72 piernas solo las 22 del primer horario
+  vieron su alineación; 7 empezaban 30-60 min después (casi la tenían) y 34, 2 h o más (nunca se puede).
+  - **Lo que eligió (G1):** `src/models/parlay_wait.py`, paso "Esperar alineaciones del parlay" del closing,
+    antes de "Parlays finales". Si a un parlay con bono que se fija en esa revisión le falta la alineación
+    de un partido de su primera hora (`WAIT_LEGS_MIN` 60, el primero incluido) de una liga que ESPN cubre,
+    vuelve a pedirle las alineaciones a ESPN cada `POLL_SEC` (150 s); cuando llega alguna, rehace picks,
+    parlays y alertas de alineación (sale el equipo con 4+ fuera, como en el pick solo). Deja de esperar
+    `WAIT_BEFORE_MIN` (10) antes del primer partido del parlay, sin pasar de `RUN_BUDGET_MIN` (15) desde que
+    arrancó la corrida (`closing.yml` la corta a los 20 min), y los rehace una última vez. Después salen los
+    partidos que acaban de tener alineación (bloques) y el parlay, una sola vez. Sin créditos de momios.
+  - **Costo:** el parlay de un primer partido a las :00 o :30 llega ~15 min antes (antes, ~30), solo cuando
+    falta alguna alineación. Ningún 🎯 cambia; el número de parlays tampoco.
+  - **Chequeo 24** (`parlay_wait.unwaited`): un parlay ya fijo con un partido de su primera hora sin
+    alineación que se rehízo por última vez más de 25 min antes de su primer partido no esperó (o no corrió
+    la revisión de antes).
 
 ---
 

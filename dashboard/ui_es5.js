@@ -452,7 +452,7 @@ function pastRow(r, i){
               (pk.form_note ? ' · ' + (pk.form_note.charAt(0) === '⭐' ? '' : '⚠️ ') + pk.form_note : '') +
               (pk.lineup_mark ? ' · ⚠️ ' + pk.lineup_mark : '') +
               (pk.rebuilt ? ' · rehecho con la predicción guardada antes del partido' : '') +
-              (pk.provisional ? ' · provisional: ya terminó, cuenta en los totales cuando se cobre' : '')) + '">' + (pk.rebuilt ? '↺ ' : '') +
+              (pk.provisional ? (pk.decided_live ? ' · ya se decidió con el marcador en vivo: cuenta en los totales cuando se cobre' : ' · provisional: ya terminó, cuenta en los totales cuando se cobre') : '')) + '">' + (pk.rebuilt ? '↺ ' : '') +
               (played ? ok(pk.result === 'win' || pk.result === 'half_win') : '⏳') + ' ' + (pk.rule ? '🎯 ' : '') + famIcon(pk.family) + ' ' + esc(pk.label) +
               (pk.profit !== null && played ? ' <span class="' + (pk.profit >= 0 ? 'pos' : 'neg') + '">' + money(pk.profit) + '</span>' : '') + '</span>' +
               whyTag(pk);
@@ -680,7 +680,9 @@ function lgMatch(m, showStar, today, span){
   } else {
     head = lgIcon(m.result) + (today ? '' : ' <span class="muted">' + shortDate(m.date) + '</span> ·');
     tail = ' · ' + (m.profit === null || m.profit === undefined ? '<span class="muted" title="Sin momio de PlayDoit">—</span>' : _units(m.profit)) +
-      (m.provisional ? ' <span class="small muted" title="Ya terminó: se cobra en la noche (córners y tarjetas, en 1 o 2 días)">· por confirmar</span>' : '');
+      (m.decided_live ? ' <span class="small muted" title="Ya se decidió con el partido en juego: se cobra cuando termine">· ya se decidió' +
+        (m.clock ? ' (en vivo ' + esc(m.clock) + ')' : '') + '</span>' :
+       m.provisional ? ' <span class="small muted" title="Ya terminó: se cobra en la noche (córners y tarjetas, en 1 o 2 días)">· por confirmar</span>' : '');
   }
   return '<tr class="sub"><td colspan="' + (span || 6) + '">' + head + ' ' + pick + tail + '</td></tr>';
 }

@@ -109,7 +109,7 @@ def test_today_has_every_match_of_the_day_finished_or_not():
     assert g["leagues"][3]["matches"][0]["status"] == "waiting"
     assert g["leagues"][1]["matches"][0] == {"date": "2026-11-07", "match": "FC Seoul vs Ulsan", "type": "Gana el local",
                                              "result": None, "profit": None, "rule": False, "status": "upcoming",
-                                             "provisional": False, "clock": "", "time": "23:00"}
+                                             "provisional": False, "decided_live": False, "clock": "", "time": "23:00"}
     rule = out["periods"]["today"]["rule"]
     assert rule["total"]["n"] == 1 and rule["total"]["won"] == 1 and rule["leagues"][0]["name"] == "Bundesliga"
     # el día es el de México: a las 23:30 del sábado en México (05:30 UTC del domingo) sigue siendo sábado
