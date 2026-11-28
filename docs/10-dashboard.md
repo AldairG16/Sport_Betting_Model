@@ -4,7 +4,7 @@
 
 Un `.exe` que corre en la PC del dueño y se abre en el navegador: **http://127.0.0.1:5050**. Es
 `dashboard/app.py` (Flask) con `dashboard/ui_es5.js`; lee la base (no escribe, salvo su consumo y el
-respaldo). Versión en `VERSION` (2.17.0 en noviembre de 2026).
+respaldo). Versión en `VERSION` (2.18.0 en noviembre de 2026).
 
 **Pestañas:**
 
@@ -13,7 +13,7 @@ respaldo). Versión en `VERSION` (2.17.0 en noviembre de 2026).
 | Encabezado | Los 🎯 cobrados desde el 22-oct (cuántos se ganaron y lo que van dejando apostando 50) y la hora de la última actualización |
 | Próximos | Cada partido de los próximos 3 días con su pick, el 🎯 o por qué no, de cada 100 (programa y Pinnacle), la alineación, la marca ⚠️ de las bajas que pesan (desde v2.17.0: le faltan los que meten un tercio de sus goles o le cambia la defensa) y el marcador en vivo |
 | Parlay | Los parlays por jugar y los ya cobrados; abajo, "Con otros mercados · solo para medir": cada parlay comparado con su gemelo de otros mercados (desde v2.16.0) |
-| Anteriores | Lo que ya pasó, con el resultado de cada pick |
+| Anteriores | Lo que ya pasó, con el resultado de cada pick. Desde v2.18.0 (28-nov-26), un pick de goles que ya se decidió con el partido en juego (pasó la línea, o ya anotaron los dos) sale ✅/❌ desde ese momento, provisional (`live_scores.decided_result`); los nombres de equipo, como los lee el dueño ("Willem II", "Racing de Santander") |
 | Ganadas y perdidas | Por día, por tipo de pick y por liga |
 | Por liga | Cómo le va al programa en cada liga |
 | Equipos / Gráficas | El historial de cada equipo y las gráficas |
@@ -91,7 +91,8 @@ que eso también me lo muestres en el dashboard", y luego: "solamente quiero ver
 partidos y 🎯 solo recomendados:
 - **📅 Hoy** (abre aquí; el día de México, UTC-6): todos los picks del día, también los de poca historia.
   Cuentan como ganados o perdidos los ya cobrados y los terminados que todavía no se cobran (el provisional
-  de `_provisional`, "por confirmar"). En "⏳ Faltan" van:
+  de `_provisional`, "por confirmar"; desde v2.18.0 también el que ya se decidió con el partido en juego,
+  "ya se decidió (en vivo 87')"). En "⏳ Faltan" van:
   - los que se están jugando (● en vivo, con el reloj de ESPN);
   - los que esperan el resultado;
   - los que todavía no empiezan (`program_picks` de hoy con `match_date > NOW()`, 🕒 hora).

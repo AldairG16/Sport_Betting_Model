@@ -141,6 +141,18 @@ def _provisional(pick: dict, p: dict, final: dict) -> dict:
             "winner": who_was_right(p.get("model_prob"), p.get("market_prob"), outcome)}
 
 
+def _decided_live(pick: dict, p: dict, score: dict) -> dict:
+    """v2.18.0 (F1): el pick que ya se decidió con el partido en juego (ya pasó la
+    línea de goles o ya anotaron los dos) sale ✅/❌ desde ese momento, provisional
+    como el del final: cuenta en los totales cuando se cobre."""
+    from src.features.live_scores import decided_result
+    outcome, profit = decided_result(p.get("market"), score, p.get("playdoit_odds"))
+    if not outcome:
+        return pick
+    return {**pick, "result": outcome, "profit": profit, "provisional": True, "decided_live": True,
+            "winner": who_was_right(p.get("model_prob"), p.get("market_prob"), outcome)}
+
+
 def _shown_rank(info: dict) -> int:
     """Cuál de los picks guardados de un partido se muestra: el pick (2), el
     anulado por un cambio de horario (1) o "sin pick" (0)."""
@@ -278,6 +290,8 @@ def past_matches(matches: pd.DataFrame, mvs: pd.DataFrame, picks: pd.DataFrame, 
                                "pin_hit": (fav["pin"] == res) if fav.get("pin") else None}
                     if pick.get("label"):
                         pick = _provisional(pick, p, sc)
+                elif sc.get("status") == "live" and score and pick.get("label"):
+                    pick = _decided_live(pick, p, sc)
             hc, ac = (_num(sc.get("home_corners")), _num(sc.get("away_corners"))) if sc else (None, None)
             hk, ak = (_num(sc.get("home_cards")), _num(sc.get("away_cards"))) if sc else (None, None)
             out.append({"date": (when - pd.Timedelta(hours=6)).tz_localize(None).normalize().strftime("%Y-%m-%d"),
@@ -432,10 +446,12 @@ def _day_items(rows: list, day: str, upcoming: list) -> list:
                       "type": p["label"], "rule": bool(p.get("rule")), "status": status,
                       "result": p["result"] if status == "done" else None,
                       "profit": p.get("profit") if status == "done" else None,
-                      "provisional": bool(p.get("provisional")), "clock": live.get("clock") or "", "time": ""})
+                      "provisional": bool(p.get("provisional")), "decided_live": bool(p.get("decided_live")),
+                      "clock": live.get("clock") or "", "time": ""})
     for u in upcoming:
         items.append({"date": day, "league": u["league"], "match": u["match"], "type": u["type"], "rule": u["rule"],
-                      "status": "upcoming", "result": None, "profit": None, "provisional": False, "clock": "",
+                      "status": "upcoming", "result": None, "profit": None, "provisional": False,
+                      "decided_live": False, "clock": "",
                       "time": u["time"]})
     return items
 
@@ -458,7 +474,7 @@ def league_board(rows: list, now=None, upcoming: list | None = None) -> dict:
     day = _mx_day(now)
     since, _ = _played(rows)
     for i in since:
-        i.update(status="done", provisional=False, clock="", time="")
+        i.update(status="done", provisional=False, decided_live=False, clock="", time="")
     today = _day_items(rows, day, upcoming or [])
 
     def record(items: list) -> dict:
@@ -474,7 +490,8 @@ def league_board(rows: list, now=None, upcoming: list | None = None) -> dict:
                    sorted(its, key=lambda i: (i["date"], i["match"]), reverse=True))
             out.append({"name": name or "—", **record(its),
                         "matches": [{k: i[k] for k in ("date", "match", "type", "result", "profit", "rule", "status",
-                                                        "provisional", "clock", "time")} for i in its]})
+                                                        "provisional", "decided_live", "clock", "time")}
+                                     for i in its]})
         return out
 
     def groups(items: list, by_day: bool) -> dict:

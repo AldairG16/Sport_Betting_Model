@@ -11,13 +11,13 @@ Hay cuatro capas:
 | Capa | Cuándo | Qué revisa |
 |---|---|---|
 | **Watchdog** (`scripts/watchdog.py`) | 4 veces al día | Que la base conteste (y por qué no), que las cuotas estén al día, que cada corrida corra a su ritmo (`pipeline_runs`), el latido del analista |
-| **Chequeo de salidas** (`src/utils/output_checks.py`) | Cada noche (evening) | Lo que sale: 23 chequeos, abajo |
+| **Chequeo de salidas** (`src/utils/output_checks.py`) | Cada noche (evening) | Lo que sale: 24 chequeos, abajo |
 | **Auditoría del sistema** (`scripts/system_audit.py`) | Cada lunes (weekly) y a mano | 12 secciones, abajo |
 | **Auditoría semanal de sanidad** (`scripts/weekly_sanity_audit.py`) | Cada lunes | Repetidos, xG, calibración rodante, apuestas dobles, liquidación atorada, integridad numérica |
 
 Además, cada corrida avisa sus **errores tolerados** (los que no la tumbaron) y guarda lo que leyó de la base.
 
-### Los 23 chequeos de salidas
+### Los 24 chequeos de salidas
 
 | # | Qué revisa |
 |---|---|
@@ -44,6 +44,7 @@ Además, cada corrida avisa sus **errores tolerados** (los que no la tumbaron) y
 | 21 | Un cierre que de golpe lee el doble de la base, por liga que juega en las próximas 72 h (18-nov-26: más ligas no es leer de más) |
 | 22 | El medidor de la base guardó algo en 24 h; modo esencial |
 | 23 | El respaldo semanal en la PC tiene menos de 10 días |
+| 24 | Un parlay ya fijo con un partido de su primera hora sin alineación esperó por ella (v2.18.0, 28-nov-26: el de 3 y el de 9 se fijaron a las 7:31 sin la del Bayern y perdieron solo por él) |
 | 5 (ampliado el 13-nov) | También vigila `big_names` (los grandes de nombre y cómo vienen, que se refrescan a diario): con 9 días sin refrescarse, avisa |
 | 5 (ampliado el 11-nov) | Lo aprendido por el weekly incluye la vigilancia de los supuestos del 🎯 (`favourite_watch`): si deja de correr 9 días, avisa |
 

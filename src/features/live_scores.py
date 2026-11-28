@@ -338,3 +338,24 @@ def provisional_result(market: str, score: dict, odds=None) -> tuple[str | None,
     if outcome == "unresolved":
         return None, None
     return outcome, (round(float(profit), 2) if price else None)
+
+
+# Lo que ya no cambia con el partido en juego (v2.18.0, 27-nov-26, el dueño eligió F1:
+# Marítimo 0-2 al 87' seguía con ⏳ en "Más de 1.5 goles", que ya se había cumplido).
+# Solo goles: un gol más nunca deshace un "más de" ni un "ambos anotan" ganado, ni
+# salva un "menos de" o un "no anotan ambos" perdido.
+WON_FOR_GOOD = ("over25", "over_1.5", "over_3.5", "btts")
+LOST_FOR_GOOD = ("under25", "under_1.5", "under_3.5", "btts_no")
+
+
+def decided_result(market: str, score: dict, odds=None) -> tuple[str | None, float | None]:
+    """Función pura: (resultado, ganancia por unidad) del pick que ya se decidió
+    con el partido en juego (WON_FOR_GOOD ganado, LOST_FOR_GOOD perdido), con la
+    regla de liquidación; (None, None) si todavía puede cambiar."""
+    if market not in WON_FOR_GOOD + LOST_FOR_GOOD:
+        return None, None
+    outcome, profit = provisional_result(market, {"home_goals": score.get("home_goals"),
+                                                  "away_goals": score.get("away_goals")}, odds)
+    if (market in WON_FOR_GOOD and outcome == "win") or (market in LOST_FOR_GOOD and outcome == "loss"):
+        return outcome, profit
+    return None, None

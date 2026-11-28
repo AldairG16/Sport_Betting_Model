@@ -81,13 +81,17 @@ TEAM_DISPLAY = {
     "chivas guadalajara": "Chivas Guadalajara",
     "guadalajara": "Chivas Guadalajara",
     "barcelona sc": "Barcelona SC",
+    # 27-nov-26, el dueño ("es un desastre"): salía el nombre oficial completo
+    "real racing club de santander": "Racing de Santander",
 }
 
 # Partículas que van en mayúsculas / minúsculas al aplicar título
 _UPPER_WORDS = {"fc", "ac", "sc", "cf", "if", "bk", "aif", "afc", "u19", "u23", "rj", "sp", "mg", "go",
                 # siglas que salían como palabra (26-oct-26: "Lafc", "Psv", "Malmo Ff")
                 "aik", "lafc", "dc", "ny", "kc", "psv", "vvv", "mvv", "ucv", "ksv", "kv", "sv", "sk", "fk",
-                "ff", "jk", "bb", "gais", "kfum", "avs", "pr", "lp", "sj"}
+                "ff", "jk", "bb", "gais", "kfum", "avs", "pr", "lp", "sj",
+                # números romanos (27-nov-26: salía "Willem Ii")
+                "ii", "iii"}
 _LOWER_WORDS = {"de", "del", "la", "las", "los", "y", "el"}
 
 

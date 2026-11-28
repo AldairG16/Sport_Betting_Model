@@ -1341,6 +1341,24 @@ def run_output_checks(engine=None, normalize=None, days: int = 3) -> list:
         if "does not exist" not in str(e):
             problems.append(f"Respaldo de la base: no se pudo revisar ({type(e).__name__})")
 
+    # 24) el parlay espera la alineación de su primera hora (v2.18.0, 28-nov-26): el
+    #     de 3 de las 8:00 y el de 9 se fijaron a las 7:31 sin la del Bayern (Kane,
+    #     Olise, Upamecano y Laimer fuera) y perdieron solo por él (Hamburgo 0-0)
+    try:
+        from src.features.espn_lineups import espn_leagues
+        from src.models.parlay_wait import unwaited
+        rows24 = q("""SELECT slot, kind, seq, match, match_date, league, lineup, picked_at FROM program_parlays
+                      WHERE rule = 'bono' AND slot >= NOW() - make_interval(days => :d) AND slot <= NOW()""",
+                   d=days).to_dict("records")
+        bad = unwaited(rows24, set(espn_leagues()))
+        seen.append(f"parlays que esperan la alineación de su primera hora ({len(rows24)} piernas)")
+        if bad:
+            problems.append(f"Parlay fijado sin esperar la alineación de su primera hora: {len(bad)} "
+                            f"({'; '.join(bad[:3])})")
+    except Exception as e:
+        if "does not exist" not in str(e):
+            problems.append(f"Parlay y alineaciones: no se pudo revisar ({type(e).__name__})")
+
     for p in problems:
         log.error(f"❌ Chequeo de salidas — {p}")
     if not problems:

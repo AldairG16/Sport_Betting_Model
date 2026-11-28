@@ -26,7 +26,11 @@ import argparse
 import traceback
 import atexit
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timezone
+
+# Cuándo arrancó esta corrida: la espera de la alineación del parlay (v2.18.0) no pasa de
+# parlay_wait.RUN_BUDGET_MIN desde aquí (closing.yml corta el job a los 20 min)
+_RUN_STARTED = datetime.now(timezone.utc)
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -1216,6 +1220,7 @@ def run_closing(logger: Logger):
     run_step(logger, "Picks del programa", step_program_picks)
     run_step(logger, "Alertas de alineación", step_lineup_alerts)
     run_step(logger, "Partidos por bloques (Telegram)", step_match_blocks)
+    run_step(logger, "Esperar alineaciones del parlay", step_wait_parlay_lineups)
     run_step(logger, "Parlays finales (Telegram)", step_final_alerts)
 
 
@@ -1293,6 +1298,18 @@ def step_match_blocks():
     "Partidos de hoy" (un mensaje fijado que se editaba), el mensaje de la mañana y los picks finales de cada 🎯."""
     from src.models.match_blocks import run_match_blocks
     run_match_blocks()
+
+
+def step_wait_parlay_lineups():
+    """v2.18.0 (28-nov-26, el dueño eligió G1 tras el Hamburgo 0-0 Bayern): si a un
+    parlay que se fija en esta revisión le falta la alineación de un partido de su
+    primera hora, se espera (src/models/parlay_wait.py) y se rehacen picks y parlays
+    con lo que llegue. Los partidos que acaban de tener alineación salen por bloques
+    otra vez aquí (lo que ya se mandó no se repite)."""
+    from src.models.parlay_wait import run_wait
+    got = run_wait(started=_RUN_STARTED)
+    if got.get("rebuilt"):
+        step_match_blocks()
 
 
 def step_final_alerts():
