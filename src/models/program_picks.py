@@ -187,6 +187,14 @@ FAV_EDGE = 0.035
 # pago anticipado sigue perdiendo ~4; el que sí llegaba dejó +0.5 (~+3 con pago anticipado). De 70
 # para arriba no hay diferencia (+2.2 contra +1.7) y no se exige.
 PRICE_BAND = 0.70
+# 30-nov-26, el dueño (J1): le puede faltar hasta 1% para llegar al mínimo. En el historial (2,921
+# favoritos de 65 a 70, 2012-26) el que se quedaba corto por menos de 1% ganó 73 de cada 100 cuando
+# Pinnacle decía 67.4 (z +2.3) y dejó +2.6 de cada 100, como el que llegaba (+0.5); el que se quedaba
+# corto por más perdió 13.6 de cada 100 (n=485; en las tres épocas). La regla con 1% de tolerancia
+# deja +0.8 (+0.8, +1.7, −0.7 por época) contra +0.5, con 23 🎯 de 65 a 70 más por año; con los
+# momios de hoy (el promedio de las casas va ~1.7% abajo de Pinnacle) casi todos los que se quedaban
+# sin 🎯 eran de los de menos de 1% (9 de 11 del 17-oct al 29-nov).
+PRICE_TOLERANCE = 0.01
 NOT_STRONG = "No es el muy favorito: el 🎯 es solo para un equipo muy favorito en una liga con pago anticipado"
 # Por qué un partido no tiene 🎯, dicho por el favorito (6-nov-26, el dueño:
 # "no entiendo nada eso de al favorito de 65%"). El motivo guardado (reason)
@@ -500,15 +508,17 @@ def model_1x2(r: dict, bias: dict | None = None) -> list:
     return [p["home_win"], p["draw"], p["away_win"]]
 
 
-def favourite_min_us(market_prob: float) -> int:
-    """El momio mínimo (americano) del favorito fuerte: su probabilidad de Pinnacle + FAV_EDGE."""
-    return to_american(1 / (market_prob + FAV_EDGE))
+def favourite_min_us(market_prob: float, tolerance: float = PRICE_TOLERANCE) -> int:
+    """El momio mínimo (americano) del favorito fuerte: su probabilidad de Pinnacle + FAV_EDGE, con
+    PRICE_TOLERANCE (30-nov-26: le puede faltar hasta 1%). Es el que se ve en el dashboard y en
+    Telegram; tolerance=0 da el de antes."""
+    return to_american(1 / (market_prob + FAV_EDGE) * (1 - tolerance))
 
 
-def reaches_minimum(c: dict) -> bool:
+def reaches_minimum(c: dict, tolerance: float = PRICE_TOLERANCE) -> bool:
     """¿El momio estimado de PlayDoit del favorito llega a su mínimo? La misma
     cuenta, en momio americano, que el `value` que guarda el pick."""
-    return bool(c.get("playdoit_odds")) and to_american(c["playdoit_odds"]) >= favourite_min_us(c["market_prob"])
+    return bool(c.get("playdoit_odds")) and to_american(c["playdoit_odds"]) >= favourite_min_us(c["market_prob"], tolerance)
 
 
 def strong_favourite(cs: list, league) -> dict | None:

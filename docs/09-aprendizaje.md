@@ -350,6 +350,11 @@ puede medir cada semana es si se siguen cumpliendo las dos cosas en que descansa
     foto de momios antes del partido (`odds_history`), no del pick guardado, para seguir cobrando también
     a los que se quedaron sin 🎯. Esos tienen su propio veredicto (`price_verdict`, 13-nov): con 100 o más,
     si dejan dinero más allá del azar el weekly avisa por Telegram que la regla conviene revisarla.
+    **30-nov-2026, la tolerancia de 1% (el dueño, J1):** el que se quedaba corto por menos de 1% dejaba
+    +2.6 de cada 100 (n=356, gana 73 contra 67.4 de Pinnacle) y el que se quedaba más lejos −13.6 (n=485).
+    Ahora `state["price"]` trae tres grupos: `pays` (llega sin tolerancia), `close` (llega solo con ella, 🎯
+    desde el 30-nov) y `short` (le falta más de 1%, sin 🎯; su veredicto es el de la regla).
+    `PRICE_HISTORY = {"pays": 0.5, "close": 2.6, "short": -13.6}`.
   - **La suerte de gol.** Por equipo, la media en sus últimos 10 partidos de liga (mínimo 8) de
     (diferencia de goles) − 0.31 × (diferencia de tiros a puerta); se compara favorito menos rival y
     más de +0.33 cuenta como "con suerte". En el historial, el favorito de 70+ sin suerte ganó 4.8

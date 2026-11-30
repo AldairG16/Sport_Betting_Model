@@ -11,7 +11,7 @@ Cada día:
    (Dixon-Coles + ensemble de Poisson, Elo, xG, entre-ellos y forma).
 2. Da **un pick por cada partido analizado** (nunca esconde uno) y marca con 🎯 los recomendados: hoy, un
    favorito muy claro según Pinnacle (la casa más precisa) que PlayDoit paga a -500 o mejor, en una liga con
-   pago anticipado (si gana menos de 70 de cada 100, solo cuando su momio llega al mínimo), o que gana 70 o
+   pago anticipado (si gana menos de 70 de cada 100, solo cuando su momio llega al mínimo, con 1% de margen), o que gana 70 o
    más en otras 12 ligas de Europa y Asia. El ⭐ marca a los más firmes: un grande de su liga que viene
    ganando. Los demás picks son solo para seguir el partido.
 3. Arma parlays, revisa las alineaciones antes de cada partido y fija el pick final.
