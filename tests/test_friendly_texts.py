@@ -38,7 +38,7 @@ def _cands(mvs=None, **up):
 
 def test_the_note_names_what_the_favourite_is_missing():
     teams = ("Napoli", "Lecce")
-    # el favorito fuerte en Serie A, a -256 (llega a su mínimo de -260): cumple todo (es 🎯) → sin nota
+    # el favorito fuerte en Serie A, a -256 (llega a su mínimo de -270): cumple todo (es 🎯) → sin nota
     assert PP.no_star_note(_cands(), "soccer_italy_serie_a", None, teams) is None
     # partido parejo: Pinnacle 2.3 / 3.3 / 3.4 → el local 42 de cada 100
     even = PP.no_star_note(_cands(pin_home_odds=2.3, pin_draw_odds=3.3, pin_away_odds=3.4),
@@ -52,7 +52,7 @@ def test_the_note_names_what_the_favourite_is_missing():
     assert re.match(r"Napoli paga muy poco \(-\d+\):", short)
     # de 65 a 70 con un precio que no llega al mínimo (12-nov-26): lo dice con los dos momios
     low = PP.no_star_note(_cands(consensus_home_odds=1.36), "soccer_italy_serie_a", None, teams)
-    assert low.startswith("Napoli paga poco para lo que gana (-278):") and low.endswith("lo paga a -260 o mejor")
+    assert low.startswith("Napoli paga poco para lo que gana (-278):") and low.endswith("lo paga a -270 o mejor")
     # con 4+ titulares fuera: el motivo de la alineación
     weak = {"home_win": PP.WEAKENED.format(team="Napoli", n=5, names="a, b, c, d, e")}
     assert PP.no_star_note(_cands(), "soccer_italy_serie_a", weak, teams) == weak["home_win"]

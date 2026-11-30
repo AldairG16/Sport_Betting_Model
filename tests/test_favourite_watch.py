@@ -83,18 +83,21 @@ def test_the_price_of_the_65_to_70_favourite_is_watched_without_deciding_anythin
     plain = _favs(100, 0.67, 70) + _favs(50, 0.67, 33) + _favs(100, 0.75, 76) + _favs(10, 0.67, 7)
     paid = [{**r, "odds": 1.45, "pays": True} for r in _favs(100, 0.67, 70)]       # llegaba al mínimo
     short = [{**r, "odds": 1.36, "pays": False} for r in _favs(50, 0.67, 33)]      # no llegaba
+    close = [{**r, "odds": 1.41, "pays": True, "close": True} for r in _favs(20, 0.67, 15)]   # le faltaba menos de 1%
     strong = [{**r, "odds": 1.25, "pays": False} for r in _favs(100, 0.75, 76)]    # 70+: no entra a esta cuenta
-    st = F.evaluate(paid + short + strong + _favs(10, 0.67, 7), PA, NOW)           # sin pick guardado: tampoco
+    st = F.evaluate(paid + short + close + strong + _favs(10, 0.67, 7), PA, NOW)   # sin pick guardado: tampoco
     money = lambda s: {k: s[k] for k in ("n", "won", "per_100", "profit_50")}
     assert money(st["price"]["pays"]) == {"n": 100, "won": 70, "per_100": 1.5, "profit_50": 75}
     assert money(st["price"]["short"]) == {"n": 50, "won": 33, "per_100": -10.2, "profit_50": -256}
+    assert money(st["price"]["close"]) == {"n": 20, "won": 15, "per_100": 5.7, "profit_50": 57}
     assert st["price"]["verdict"] == "insuficiente"                               # 50 partidos: todavía no opina
-    assert st["verdict"] == F.evaluate(plain, PA, NOW)["verdict"]                  # medir no cambia el veredicto
+    assert st["verdict"] == F.evaluate(plain + _favs(20, 0.67, 15), PA, NOW)["verdict"]   # medir no cambia el veredicto
     text = F.format_report(st)
-    assert ("El precio (favoritos de 65 a 70; desde el 12-nov el que no llega al mínimo va sin 🎯): cuando el momio "
-            "estimado de PlayDoit llegaba al mínimo, 100 partidos: +75 pesos apostando 50 a cada uno; cuando no "
-            "llegaba, 50 partidos: −256 pesos (en el historial, los que no llegan pierden 6.8 por cada 100 "
-            "apostados)") in text
+    assert ("El precio (favoritos de 65 a 70; el que no llega al mínimo va sin 🎯, y desde el 30-nov le puede faltar "
+            "hasta 1%): cuando el momio estimado de PlayDoit llegaba al mínimo, 100 partidos: +75 pesos apostando 50 a "
+            "cada uno; cuando le faltaba menos de 1% (🎯 desde el 30-nov), 20 partidos: +57 pesos; cuando le faltaba "
+            "más, 50 partidos: −256 pesos (en el historial, a los que les faltaba menos de 1% les fue como a los que "
+            "llegaban, +2.6 por cada 100; los que se quedaban más lejos perdían 13.6)") in text
     assert "ROI" not in text and "La regla del precio" not in text                # sin veredicto no hay renglón
 
 
@@ -183,7 +186,7 @@ def test_the_rows_come_from_every_analysed_favourite_with_its_result(monkeypatch
         {"match": "A vs B", "kickoff": NOW, "consensus_home_odds": 1.36, "consensus_away_odds": 8.0,
          "pin_home_odds": 1.33, "pin_draw_odds": 5.5, "pin_away_odds": 9.5},        # Pinnacle 72 de cada 100: llega
         {"match": "C vs D", "kickoff": NOW, "consensus_home_odds": 7.0, "consensus_away_odds": 1.38,
-         "pin_home_odds": 8.0, "pin_draw_odds": 5.0, "pin_away_odds": 1.40}])       # 68.7: −263 no llega a −260
+         "pin_home_odds": 8.0, "pin_draw_odds": 5.0, "pin_away_odds": 1.40}])       # 68.7: −263 no llega a −260, sí a −270
     days = pd.date_range("2026-08-01", periods=10, freq="7D")
     history = pd.DataFrame([_game(d, "a", "x", 2, 0, 4, 4) for d in days] + [_game(d, "y", "b", 1, 1, 5, 5) for d in days]
                            + [_game(d, "c", "z", 1, 0, 3, 3) for d in days[:5]])   # c: 5 partidos, sin dato
@@ -218,10 +221,10 @@ def test_the_rows_come_from_every_analysed_favourite_with_its_result(monkeypatch
     assert seen["markets"] == ["home_win", "away_win", "home_win"]
     assert seen["history"] == {"s": "2026-04-30", "l0": "liga_pa"}             # 200 días antes del primer partido
     assert seen["prices"] == {"d": F.WINDOW_DAYS + 2, "l0": "liga_pa"}
-    assert rows == [{"p": 0.72, "won": True, "league": "liga_pa", "lead": None, "odds": 1.36, "pays": True,
+    assert rows == [{"p": 0.72, "won": True, "league": "liga_pa", "lead": None, "odds": 1.36, "pays": True, "close": False,
                      "away": False, "name": "good", "wide": False, "luck": 2.0},   # a: +2 por partido; b: 0. 30 de 30
-                    {"p": 0.68, "won": False, "league": "liga_pa", "lead": 2, "odds": 1.38, "pays": False,
-                     "away": True, "name": "rest", "wide": False, "luck": None}]
+                    {"p": 0.68, "won": False, "league": "liga_pa", "lead": 2, "odds": 1.38, "pays": True, "close": True,
+                     "away": True, "name": "rest", "wide": False, "luck": None}]   # le faltaba 0.7%: con la tolerancia
 
 
 def test_the_weekly_runs_it_and_the_owner_hears_only_when_the_verdict_changes(monkeypatch):

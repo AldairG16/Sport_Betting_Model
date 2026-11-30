@@ -478,6 +478,21 @@ Lo que eligió el dueño (1b, 2c, 3a, 4a):
     no llegaba al mínimo perdió 6.8 por cada 100 apostados (841 partidos; −10.2, −3.6 y −8.3 en las tres
     épocas), ~−4 con el pago anticipado; el que sí llegaba dejó +0.5 (~+3). De 70 a 80 no hay diferencia
     (+2.2 contra +1.7), por eso ahí no se exige. Detalle y simulación en [09](09-aprendizaje.md).
+- **La tolerancia de 1%, 30-nov-2026.** El dueño eligió (J1) que al favorito de 65 a 70 le pueda faltar hasta
+  1% para llegar al mínimo (`PRICE_TOLERANCE`; `favourite_min_us` y `reaches_minimum` la llevan, y el mínimo
+  que se ve en el dashboard y en Telegram ya es ese: para 68.7 de cada 100, −270 en vez de −260; con
+  `tolerance=0`, el de antes). Los parlays la siguen (misma función).
+  - **Por qué:** en el historial (2,921 favoritos de 65 a 70) el que se quedaba corto por menos de 1%
+    ganó 73 de cada 100 cuando Pinnacle decía 67.4 y dejó +2.6 de cada 100, como el que llegaba (+0.5);
+    el que se quedaba corto por más perdió 13.6 (n=485), en las tres épocas. Por cada 1% más que le falta,
+    deja unos 3 de cada 100 menos (en las tres épocas). Con 1% de tolerancia la regla deja +0.8 (+0.8,
+    +1.7, −0.7) contra +0.5, con 23 🎯 de 65 a 70 más por año; con 2% ya pierde (−0.5).
+  - **Lo de hoy:** el promedio de las casas va ~1.7% abajo de Pinnacle, así que del 17-oct al 29-nov, de
+    11 favoritos de 65 a 70 que no llegaban, a 9 les faltaba menos de 1% (ganaron 7). El "+225" del weekly
+    del 30-nov mezclaba: medía la banda con la probabilidad del análisis y el precio con la última foto.
+  - El corte de 1% se eligió mirando el mismo historial; lo respalda que el efecto crece parejo con lo que
+    falta en las tres épocas. El weekly separa ahora los que llegan, los que llegan con la tolerancia
+    (`state["price"]["close"]`) y los que no.
   - **Cuántos quita:** en el historial reciente llegaban 74 de cada 100; con los momios en vivo (12-oct
     a 11-nov) llegaban 9 de 25. Con precios de hoy, cerca de dos de cada tres favoritos de 65 a 70 se
     quedan sin 🎯. El 🎯 va y viene con el precio en cada cierre (cada 30 min) hasta que el partido empieza.

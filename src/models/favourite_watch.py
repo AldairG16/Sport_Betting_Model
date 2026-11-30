@@ -72,7 +72,9 @@ HISTORY = {"65-70": 1.3, "70+": 3.6}        # puntos de más en el historial (r2
 PA_HISTORY = 1.3                            # de cada 100 apuestas al favorito, las que rescata el pago anticipado
 MIN_N = 100
 Z = 1.96
-PRICE_HISTORY = {"pays": 0.5, "short": -6.8}    # 65-70: lo que deja por cada 100 apostados (m5, 11-nov-26)
+# 65-70: lo que deja por cada 100 apostados en el historial. "close": le faltaba menos de 1% (🎯 desde el 30-nov-26,
+# program_picks.PRICE_TOLERANCE); "short": le faltaba más (sin 🎯). Medido el 30-nov-26 (short1130/s3_history.py)
+PRICE_HISTORY = {"pays": 0.5, "close": 2.6, "short": -13.6}
 PRICE_VERDICTS = {"en contra": "los que no llegan al mínimo están dejando dinero: la regla del precio les quita el "
                                "🎯 a apuestas buenas",
                   "a favor": "los que no llegan al mínimo pierden, como en el historial",
@@ -207,8 +209,10 @@ def evaluate(rows: list, pa_leagues=None, now=None) -> dict:
     return {"window_days": WINDOW_DAYS, "strong": STRONG, "verdict": _verdict(scope), "scope": scope,
             "bands": {name: _stats([r for r in pa if lo <= r["p"] < hi]) for name, lo, hi in BANDS},
             "other_leagues": _stats(rest),
-            "price": (lambda pays, short: {"pays": pays, "short": short, "verdict": price_verdict(short)})(
-                _money([r for r in priced if r["pays"]]), _money([r for r in priced if not r["pays"]])),
+            "price": (lambda pays, close, short: {"pays": pays, "close": close, "short": short,
+                                                  "verdict": price_verdict(short)})(
+                _money([r for r in priced if r["pays"] and not r.get("close")]),
+                _money([r for r in priced if r["pays"] and r.get("close")]), _money([r for r in priced if not r["pays"]])),
             "luck": {"cut": LUCK_CUT, "low": _stats([r for r in lucky if r["luck"] <= LUCK_CUT]),
                      "high": _stats([r for r in lucky if r["luck"] > LUCK_CUT]),
                      # el visitante aparte (12-nov-26): en el historial es donde más se nota; aquí se confirma o no
@@ -257,18 +261,22 @@ def _extra_lines(state: dict) -> list:
     """El precio (que decide desde el 12-nov) y la suerte de gol (en observación), en palabras del dueño."""
     lines = []
     price = state.get("price") or {}
-    pays, short = price.get("pays") or {}, price.get("short") or {}
-    if pays.get("n") or short.get("n"):
+    pays, close, short = price.get("pays") or {}, price.get("close") or {}, price.get("short") or {}
+    if pays.get("n") or close.get("n") or short.get("n"):
         parts = []
         if pays.get("n"):
             parts.append(f"cuando el momio estimado de PlayDoit llegaba al mínimo, {pays['n']} partidos: "
                          f"{_pesos(pays['profit_50'])} apostando 50 a cada uno")
+        if close.get("n"):
+            parts.append(f"cuando le faltaba menos de 1% (🎯 desde el 30-nov), {close['n']} partidos: "
+                         f"{_pesos(close['profit_50'])}")
         if short.get("n"):
-            parts.append(f"cuando no llegaba, {short['n']} partidos: {_pesos(short['profit_50'])}")
-        lines.append("• El precio (favoritos de 65 a 70; desde el 12-nov el que no llega al mínimo va sin 🎯): "
-                     + "; ".join(parts)
-                     + f" (en el historial, los que no llegan pierden {abs(PRICE_HISTORY['short']):g} por cada 100 "
-                       f"apostados)")
+            parts.append(f"cuando le faltaba más, {short['n']} partidos: {_pesos(short['profit_50'])}")
+        lines.append("• El precio (favoritos de 65 a 70; el que no llega al mínimo va sin 🎯, y desde el 30-nov le puede "
+                     "faltar hasta 1%): " + "; ".join(parts)
+                     + f" (en el historial, a los que les faltaba menos de 1% les fue como a los que llegaban, "
+                       f"+{PRICE_HISTORY['close']:g} por cada 100; los que se quedaban más lejos perdían "
+                       f"{abs(PRICE_HISTORY['short']):g})")
         verdict = price.get("verdict")
         if verdict in ("en contra", "a favor"):
             lines.append(f"• La regla del precio: {PRICE_VERDICTS[verdict]}."
@@ -364,10 +372,12 @@ def price_index(snaps: list, normalize=None) -> dict:
 
 
 def _price_of(prices: dict, match, kickoff, market, p: float, ratio=None, normalize=None) -> tuple:
-    """(momio estimado de PlayDoit del favorito, ¿llegaba al mínimo?) con la
-    última foto antes del partido y la misma cuenta que la regla del 🎯
-    (program_picks.reaches_minimum). La probabilidad es la de Pinnacle en esa
-    foto; sin ella, la del análisis (p). (None, None) sin foto."""
+    """(momio estimado de PlayDoit del favorito, ¿llegaba al mínimo?, ¿solo con
+    la tolerancia?) con la última foto antes del partido y la misma cuenta que
+    la regla del 🎯 (program_picks.reaches_minimum). La probabilidad es la de
+    Pinnacle en esa foto; sin ella, la del análisis (p). (None, None, None) sin
+    foto. El tercero (30-nov-26): llega gracias a PRICE_TOLERANCE, le faltaba
+    menos de 1%."""
     from types import SimpleNamespace
     from src.models.program_picks import fair_1x2, playdoit_estimate, reaches_minimum
     home, _, away = str(match).partition(" vs ")
@@ -383,8 +393,10 @@ def _price_of(prices: dict, match, kickoff, market, p: float, ratio=None, normal
             continue
         fair = fair_1x2(SimpleNamespace(pin_home_odds=ph, pin_draw_odds=pd_, pin_away_odds=pa))
         prob = (fair[0] if market == "home_win" else fair[2]) if fair else p
-        return float(odds), reaches_minimum({"playdoit_odds": odds, "market_prob": float(prob)})
-    return None, None
+        c = {"playdoit_odds": odds, "market_prob": float(prob)}
+        pays = reaches_minimum(c)
+        return float(odds), pays, bool(pays and not reaches_minimum(c, tolerance=0))
+    return None, None, None
 
 
 def _read_prices(engine, leagues) -> list:
@@ -459,12 +471,13 @@ def read_rows(engine=None) -> list:
         fav, rival = (home, away) if r["market"] == "home_win" else (away, home)
         mine = luck_of(luck, r["league"], fav, r["match_date"], normalize_team)
         theirs = luck_of(luck, r["league"], rival, r["match_date"], normalize_team)
-        odds, pays = _price_of(prices, r["match"], r["match_date"], r["market"], float(r["p"]), ratio, normalize_team)
+        odds, pays, close = _price_of(prices, r["match"], r["match_date"], r["market"], float(r["p"]), ratio, normalize_team)
         big = BN.is_big(names, r["league"], fav, normalize_team)
         pts = BN.points_last(points, r["league"], fav, r["match_date"], normalize_team) if big else None
         rows.append({"p": float(r["p"]), "won": plan[r["id"]] == "win", "league": r["league"],
                      "lead": EP.lead_of(leads, r["match"], r["match_date"], r["market"], normalize_team),
-                     "odds": odds, "pays": pays, "away": r["market"] == "away_win", "name": BN.group_of(big, pts),
+                     "odds": odds, "pays": pays, "close": close, "away": r["market"] == "away_win",
+                     "name": BN.group_of(big, pts),
                      "wide": r["league"] in wide_leagues,
                      "luck": round(mine - theirs, 3) if mine is not None and theirs is not None else None})
     return rows
