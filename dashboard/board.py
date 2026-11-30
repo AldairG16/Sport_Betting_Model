@@ -541,6 +541,166 @@ def results_board(rows: list) -> dict:
             "min_n": RESULTS_MIN_N}
 
 
+# ─────────────────────────────────────────────────────────────
+# Por día (v2.19.0, 30-nov-26)
+# ─────────────────────────────────────────────────────────────
+TREND_DAYS = 7             # la tendencia: los últimos 7 días contra los 7 anteriores
+TREND_FLAT = 0.5           # menos de media unidad (25 apostando 50) de diferencia = "igual"
+_WEEKDAYS = ("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
+
+
+def _pick_items(rows: list, today: str) -> list:
+    """Un renglón por pick del modelo corregido (desde el 22-oct), sin los de poca
+    historia (como Ganadas y perdidas): los cobrados, los ya terminados por cobrar
+    (provisional, también el que ya se decidió en juego) y los que se juegan o
+    esperan el resultado (pending)."""
+    out = []
+    for r in rows:
+        p = r.get("pick") or {}
+        if not p.get("label") or p.get("old_model") or p.get("low") or p.get("result") == "stale" \
+                or r["date"] > today:
+            continue
+        live = r.get("live") or {}
+        played = p.get("result") in PLAYED
+        out.append({"date": r["date"], "league": r.get("league") or "", "match": f"{r['home']} vs {r['away']}",
+                    "score": r.get("score"), "type": p["label"], "family": p.get("family"),
+                    "rule": bool(p.get("rule")), "result": p["result"] if played else "pending",
+                    "profit": p.get("profit") if played else None, "odds": _american(p.get("profit")),
+                    "provisional": bool(p.get("provisional")), "decided_live": bool(p.get("decided_live")),
+                    "status": ("done" if played else "live" if live.get("status") == "live"
+                               else "postponed" if live.get("status") == POSTPONED else "waiting"),
+                    "clock": live.get("clock") or "", "time": ""})
+    return out
+
+
+def _parlay_items(parlays: list, today: str) -> list:
+    """Un renglón por parlay con bono (dashboard.parlay.parlay_board), en el día
+    del parlay (el de su primer partido, como en la pestaña Parlay)."""
+    from src.models.program_parlays import parlay_name
+    out = []
+    for d in parlays or []:
+        x = d.get("parlay") or {}
+        if not x or d.get("day", "") > today:
+            continue
+        slot = pd.Timestamp(d["slot"])
+        slot = (slot.tz_convert("UTC") if slot.tzinfo else slot.tz_localize("UTC")) - pd.Timedelta(hours=6)
+        played = x.get("status") in PLAYED
+        out.append({"date": d["day"], "league": "", "match": parlay_name(d.get("kind"), d.get("seq"), slot),
+                    "score": None, "type": f"{x.get('k')} partidos · {x.get('won_legs', 0)} ganados",
+                    "family": "Parlay", "rule": True, "result": x["status"] if played else "pending",
+                    "profit": x.get("profit") if played else None,
+                    "odds": x.get("odds_bonus_us") or x.get("odds_us"),
+                    "provisional": played and not x.get("settled"), "decided_live": False,
+                    "status": "done" if played else ("live" if x.get("locked") else "upcoming"),
+                    "clock": "", "time": slot.strftime("%H:%M")})
+    return out
+
+
+def _upcoming_items(upcoming: list, today: str) -> list:
+    """Los picks de hoy que todavía no empiezan ({match, league, type, rule, time})."""
+    return [{"date": today, "league": u.get("league") or "", "match": u["match"], "score": None, "type": u["type"],
+             "family": None, "rule": bool(u.get("rule")), "result": "pending", "profit": None, "odds": None,
+             "provisional": False, "decided_live": False, "status": "upcoming", "clock": "", "time": u.get("time") or ""}
+            for u in upcoming or []]
+
+
+def _weekday(ymd: str) -> str:
+    return _WEEKDAYS[pd.Timestamp(ymd).weekday()]
+
+
+def _day_list(items: list, today: str) -> list:
+    """Cada día con algo (y hoy), del más viejo al más nuevo: lo jugado, lo que
+    deja ese día (1u; la página lo dice apostando 50), el acumulado y sus partidos."""
+    by = {}
+    for i in items:
+        by.setdefault(i["date"], []).append(i)
+    by.setdefault(today, [])
+    out, cum = [], 0.0
+    for d in sorted(by):
+        its = by[d]
+        done = [i for i in its if i["result"] in PLAYED]
+        rec = _record(done)
+        cum += rec["units"]
+        order = {"live": 0, "waiting": 1, "postponed": 1, "done": 2, "upcoming": 3}
+        out.append({"date": d, "weekday": _weekday(d), **rec, "cum": round(cum, 2),
+                    "pending": sum(1 for i in its if i["status"] in ("live", "waiting", "upcoming")),
+                    "provisional": sum(1 for i in done if i["provisional"]),
+                    "items": sorted(its, key=lambda i: (order.get(i["status"], 9), i["time"], i["match"]))})
+    return out
+
+
+def _trend(days: list, today: str) -> dict:
+    """Los últimos TREND_DAYS días (hasta hoy) contra los TREND_DAYS anteriores:
+    lo que dejaron, cuántos días en verde y en rojo y si va subiendo o bajando;
+    el mejor y el peor día y la racha de días en verde o en rojo hasta el último
+    día con algo cobrado."""
+    t = pd.Timestamp(today)
+
+    def window(lo, hi):
+        ds = [x for x in days if t - pd.Timedelta(days=lo) < pd.Timestamp(x["date"]) <= t - pd.Timedelta(days=hi)
+              and x["n"]]
+        return {"units": round(sum(x["units"] for x in ds), 2), "days": len(ds),
+                "green": sum(1 for x in ds if x["units"] > 0), "red": sum(1 for x in ds if x["units"] < 0),
+                "won": sum(x["won"] for x in ds), "lost": sum(x["lost"] for x in ds)}
+
+    last, prev = window(TREND_DAYS, 0), window(2 * TREND_DAYS, TREND_DAYS)
+    gap = last["units"] - prev["units"]
+    played = [x for x in days if x["n"]]
+    streak, sign = 0, 0
+    for x in reversed(played):
+        s = (x["units"] > 0) - (x["units"] < 0)
+        if s == 0 or (sign and s != sign):
+            break
+        sign, streak = s, streak + 1
+    pick = (lambda f: {k: f[k] for k in ("date", "weekday", "units", "won", "lost")}) if played else None
+    return {"last": last, "prev": prev, "direction": ("sube" if gap > TREND_FLAT else "baja" if gap < -TREND_FLAT
+                                                      else "igual") if prev["days"] and last["days"] else None,
+            "best": pick(max(played, key=lambda x: x["units"])) if played else None,
+            "worst": pick(min(played, key=lambda x: x["units"])) if played else None,
+            "streak": streak, "streak_sign": "verde" if sign > 0 else "rojo" if sign < 0 else None}
+
+
+def _weeks(days: list) -> list:
+    """Por semana (de lunes a domingo): lo que dejó cada una."""
+    out = {}
+    for x in days:
+        if not x["n"]:
+            continue
+        wk = (pd.Timestamp(x["date"]) - pd.Timedelta(days=pd.Timestamp(x["date"]).weekday())).strftime("%Y-%m-%d")
+        w = out.setdefault(wk, {"week": wk, "n": 0, "won": 0, "lost": 0, "units": 0.0})
+        w["n"] += x["n"]; w["won"] += x["won"]; w["lost"] += x["lost"]; w["units"] += x["units"]
+    return [{**w, "units": round(w["units"], 2),
+             "hit": round(w["won"] / (w["won"] + w["lost"]), 3) if w["won"] + w["lost"] else None}
+            for _, w in sorted(out.items())]
+
+
+def days_board(rows: list, parlays: list | None = None, now=None, upcoming: list | None = None) -> dict:
+    """Por día (v2.19.0, 30-nov-26). El dueño: "necesito tener mayor visibilidad,
+    por ejemplo resultados de ciertos días, de ayer, del sábado, ver las gráficas
+    también por día, ver la tendencia que hemos tenido a través de los días, si
+    baja o suben las ganancias o las pérdidas, necesito monitorear por día
+    también los resultados".
+
+    Tres grupos: los 🎯 (rule), todos los picks del modelo corregido y los
+    parlays con bono (`parlays`: los de dashboard.parlay.parlay_board). Por cada
+    día de México desde el 22-oct: ganados, perdidos, anulados, acierto, lo que
+    dejó (1u), el acumulado y sus partidos; cuentan los cobrados y los ya
+    terminados por cobrar ("por confirmar"), y los que se juegan, esperan el
+    resultado o no empiezan (`upcoming`, los de hoy) van como "faltan". La
+    tendencia (`_trend`) y por semana (`_weeks`)."""
+    today = _mx_day(now)
+    since = MODEL_FIXED.strftime("%Y-%m-%d")
+    picks = [i for i in _pick_items(rows, today) if i["date"] >= since]
+    up = _upcoming_items(upcoming, today)
+    out = {}
+    for key, items in (("rule", [i for i in picks + up if i["rule"]]), ("picks", picks + up),
+                       ("parlays", [i for i in _parlay_items(parlays, today) if i["date"] >= since])):
+        days = _day_list(items, today)
+        out[key] = {"days": days, "trend": _trend(days, today), "weeks": _weeks(days),
+                    "total": _record([i for i in items if i["result"] in PLAYED])}
+    return {"groups": out, "today": today, "since": since}
+
+
 def team_list(matches: pd.DataFrame) -> list:
     """Equipos con partidos desde SINCE: nombre canónico, visible, su liga y cuántos."""
     if matches.empty:

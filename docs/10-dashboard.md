@@ -4,7 +4,7 @@
 
 Un `.exe` que corre en la PC del dueño y se abre en el navegador: **http://127.0.0.1:5050**. Es
 `dashboard/app.py` (Flask) con `dashboard/ui_es5.js`; lee la base (no escribe, salvo su consumo y el
-respaldo). Versión en `VERSION` (2.18.0 en noviembre de 2026).
+respaldo). Versión en `VERSION` (2.19.0 en noviembre de 2026).
 
 **Pestañas:**
 
@@ -14,6 +14,7 @@ respaldo). Versión en `VERSION` (2.18.0 en noviembre de 2026).
 | Próximos | Cada partido de los próximos 3 días con su pick, el 🎯 o por qué no, de cada 100 (programa y Pinnacle), la alineación, la marca ⚠️ de las bajas que pesan (desde v2.17.0: le faltan los que meten un tercio de sus goles o le cambia la defensa) y el marcador en vivo |
 | Parlay | Los parlays por jugar y los ya cobrados; abajo, "Con otros mercados · solo para medir": cada parlay comparado con su gemelo de otros mercados (desde v2.16.0) |
 | Anteriores | Lo que ya pasó, con el resultado de cada pick. Desde v2.18.0 (28-nov-26), un pick de goles que ya se decidió con el partido en juego (pasó la línea, o ya anotaron los dos) sale ✅/❌ desde ese momento, provisional (`live_scores.decided_result`); los nombres de equipo, como los lee el dueño ("Willem II", "Racing de Santander") |
+| Por día | Un día a la vez (Hoy, Ayer, los últimos días o cualquiera desde el 22-oct en el calendario) con sus partidos, lo que dejó y el acumulado; la tendencia de 7 días contra los 7 anteriores; la gráfica de cada día y la de cada semana. 🎯, todos los picks o los parlays (desde v2.19.0) |
 | Ganadas y perdidas | Por día, por tipo de pick y por liga |
 | Por liga | Cómo le va al programa en cada liga |
 | Equipos / Gráficas | El historial de cada equipo y las gráficas |
@@ -66,6 +67,26 @@ pestaña abierta (las otras, al abrirlas) y dice "Actualizado HH:MM · hay cambi
 devolvía lo mismo. Solo, cada 5 min, hace lo mismo menos Equipos y Gráficas. Los marcadores
 en vivo salen de `live_scores`, que llena el closing cada 30 min: el botón no puede verlos más
 frescos que eso.
+
+**Pestaña "Por día" (v2.19.0, 30-nov-26).** El dueño: "necesito tener mayor visibilidad, por ejemplo
+resultados de ciertos días, de ayer, del sábado, ver las gráficas también por día, ver la tendencia que hemos
+tenido a través de los días, si baja o suben las ganancias o las pérdidas, necesito monitorear por día también
+los resultados". `/api/board/days` → `board.days_board(rows, parlays, now, upcoming)`, sobre las mismas filas
+de Anteriores (`_past_rows`), los parlays con bono de `_parlay_data` (lo mismo que la pestaña Parlay) y los
+picks de hoy que no empiezan (`_today_upcoming`, lo mismo que Por liga). Tres grupos: 🎯, todos los picks
+del modelo corregido (sin los de poca historia, como Ganadas y perdidas) y los parlays (en el día de su primer
+partido). Por cada día de México desde el 22-oct:
+- ganados, perdidos, devueltos, acierto, lo que dejó ese día y el acumulado (apostando 50 a cada uno);
+- cuentan los cobrados y los ya terminados por cobrar ("por confirmar", y el que ya se decidió en juego); los
+  que se juegan, esperan el resultado o no empiezan van en "Faltan";
+- sus partidos (liga, marcador, apuesta, resultado, ganancia) o sus parlays (hora, partidos, momio con bono).
+
+Arriba, la tendencia (`_trend`): los últimos 7 días contra los 7 anteriores (lo que dejaron, días en verde y
+en rojo, "va subiendo / bajando / igual" con media unidad de margen), el mejor y el peor día y la racha. Los
+botones: Hoy, Ayer y los últimos 8 días con algo; cualquier otro en el calendario. Abajo, la gráfica de cada
+día (barras verdes y rojas, la línea del acumulado en la misma escala; tocar una barra abre ese día) en 14
+días, 30 días o desde el 22-oct; la de cada semana de lunes a domingo (`_weeks`); y la lista de todos los días.
+Lo cubre `tests/test_days_board.py`.
 
 **Pestaña "Ganadas y perdidas" (v2.5.3, 29-oct-26).** El dueño: "necesito gráficas y datos de
 ganadas y perdidas, ver los picks más ganadores y perdedores, y las ligas, cómo van en las

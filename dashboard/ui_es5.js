@@ -117,6 +117,7 @@ function refreshAll(manual){
   loadHeader();
   loadUpcoming();
   if (cur === 'anteriores') loadPast(true);
+  else if (cur === 'dias') loadDays(true);
   else if (cur === 'resultados') loadResults(true);
   else if (cur === 'ligas') loadLeagues(true);
   else if (cur === 'parlay') loadParlay();
@@ -139,7 +140,7 @@ function refreshDone(){
 }
 
 // ── Pestañas ──
-var TABS = ['proximos', 'parlay', 'anteriores', 'resultados', 'ligas', 'equipos', 'graficas'], _loaded = {};
+var TABS = ['proximos', 'parlay', 'anteriores', 'dias', 'resultados', 'ligas', 'equipos', 'graficas'], _loaded = {};
 function showTab(name){
   if (TABS.indexOf(name) < 0) name = 'proximos';
   var b = el('tabs').getElementsByTagName('button');
@@ -150,6 +151,7 @@ function showTab(name){
   _loaded[name] = true;
   if (name === 'anteriores') loadPast();
   else if (name === 'parlay') loadParlay();
+  else if (name === 'dias') loadDays();
   else if (name === 'resultados') loadResults();
   else if (name === 'ligas') loadLeagues();
   else if (name === 'equipos') loadTeams();
@@ -604,6 +606,170 @@ function loadResults(fresh){
   var pills = el('rgroups').getElementsByTagName('span');
   for (var i = 0; i < pills.length; i++) if (pills[i].getAttribute('data-g'))
     pills[i].onclick = function(){ _resGroup = this.getAttribute('data-g'); _storeSet('rgroup', _resGroup); renderResults(); };
+})();
+
+// ── Por día (v2.19.0, 30-nov-26) ──
+// El dueño: "necesito tener mayor visibilidad, por ejemplo resultados de ciertos
+// días, de ayer, del sábado, ver las gráficas también por día, ver la tendencia
+// que hemos tenido a través de los días, si baja o suben las ganancias o las
+// pérdidas". Un día a la vez (Hoy, Ayer, los últimos días o cualquiera desde el
+// 22 oct) con sus partidos; la tendencia de 7 días contra los 7 anteriores; lo
+// de cada día y cada semana en gráfica. 🎯, todos los picks o los parlays.
+var _dy = null, _dyGroup = _storeGet('dgroup', 'rule'), _dyDay = null, _dyRange = _storeGet('drange', '30');
+var DY_NAMES = { rule: 'recomendados (🎯)', picks: 'picks', parlays: 'parlays' };
+function _ymdDate(ymd){ var p = String(ymd).split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2], 12)); }
+function dayName(ymd){
+  if (ymd === mxday()) return 'Hoy';
+  if (ymd === mxday(new Date().getTime() - 86400000)) return 'Ayer';
+  var d = _ymdDate(ymd);
+  return DIAS[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MESES[d.getUTCMonth()];
+}
+function shortDay(ymd){ var d = _ymdDate(ymd); return DIAS[d.getUTCDay()].slice(0, 3).toLowerCase() + ' ' + d.getUTCDate(); }
+function fullDay(ymd){ var d = _ymdDate(ymd); return DIAS[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MESES[d.getUTCMonth()]; }
+function findDay(days, ymd){ for (var i = 0; i < days.length; i++) if (days[i].date === ymd) return days[i]; return null; }
+function pickDay(ymd){ if (!ymd) return; _dyDay = ymd; renderDays(); }
+function dayRes(i){
+  if (i.status === 'live') return '<span style="color:var(--yellow)">● ' + (i.family === 'Parlay' ? 'en juego' : 'en vivo' + (i.clock ? ' ' + esc(i.clock) : '')) + '</span>';
+  if (i.status === 'waiting') return '⏳ <span class="muted">esperando el resultado</span>';
+  if (i.status === 'postponed') return '⏸ <span class="muted">se pospuso</span>';
+  if (i.status === 'upcoming') return '🕒 <span class="muted">' + esc(i.time) + ' · todavía no empieza</span>';
+  var w = i.result === 'win' || i.result === 'half_win', l = i.result === 'loss' || i.result === 'half_loss';
+  return (w ? '✅' : l ? '❌' : '↔️ devuelto') +
+    (i.decided_live ? ' <span class="small muted" title="Ya se decidió con el partido en juego; se cobra cuando termine">ya se decidió (en vivo ' + esc(i.clock) + ')</span>' :
+     i.provisional ? ' <span class="small muted" title="Ya terminó; se cobra en la noche (córners y tarjetas, en 1 o 2 días)">por confirmar</span>' : '');
+}
+function dayMoney(i){
+  if (i.status !== 'done') return '';
+  return i.profit === null || i.profit === undefined ? '<span class="muted" title="Sin momio de PlayDoit">—</span>' : _units(i.profit);
+}
+function trendText(t){
+  if (!t || !t.last) return '';
+  var s = '<b>Últimos 7 días:</b> ' + (t.last.days ? _units(t.last.units) + ' · ' + t.last.won + ' ganados y ' + t.last.lost + ' perdidos · ' +
+          t.last.green + (t.last.green === 1 ? ' día' : ' días') + ' en verde y ' + t.last.red + ' en rojo' : '<span class="muted">nada terminado</span>');
+  if (t.prev.days) {
+    var dir = t.direction === 'sube' ? ' → <span class="pos"><b>↗ va subiendo</b></span>' :
+              t.direction === 'baja' ? ' → <span class="neg"><b>↘ va bajando</b></span>' : t.direction === 'igual' ? ' → <b>va igual</b>' : '';
+    s += '<br><b>Los 7 anteriores:</b> ' + _units(t.prev.units) + ' · ' + t.prev.won + ' ganados y ' + t.prev.lost + ' perdidos' + dir;
+  }
+  if (t.best) s += '<br>Mejor día: <a onclick="pickDay(\'' + t.best.date + '\')">' + fullDay(t.best.date) + '</a> ' + _units(t.best.units) +
+                   ' · peor día: <a onclick="pickDay(\'' + t.worst.date + '\')">' + fullDay(t.worst.date) + '</a> ' + _units(t.worst.units);
+  if (t.streak >= 2) s += ' · <b>' + t.streak + ' días seguidos en ' + t.streak_sign + '</b>';
+  return s;
+}
+function renderDays(){
+  if (!_dy) return;
+  if (!_dy.groups[_dyGroup]) _dyGroup = 'rule';
+  var g = _dy.groups[_dyGroup], days = g.days, today = mxday(), i, h = '';
+  var pills = el('dgroups').getElementsByTagName('span');
+  for (i = 0; i < pills.length; i++) if (pills[i].getAttribute('data-g'))
+    pills[i].className = 'pill' + (pills[i].getAttribute('data-g') === _dyGroup ? ' on' : '');
+  var rp = el('dranges').getElementsByTagName('span');
+  for (i = 0; i < rp.length; i++) rp[i].className = 'pill' + (rp[i].getAttribute('data-r') === _dyRange ? ' on' : '');
+  el('dtrend').innerHTML = trendText(g.trend);
+  if (!_dyDay) {                                         // hoy si ya hay algo, si no el último día con algo
+    var t0 = findDay(days, today);
+    _dyDay = today;
+    if (!(t0 && (t0.n || t0.pending))) for (i = days.length - 1; i >= 0; i--) if (days[i].n) { _dyDay = days[i].date; break; }
+  }
+  // los botones: Hoy, Ayer y los últimos días con algo; cualquier otro, en el calendario
+  var yest = mxday(new Date().getTime() - 86400000), list = [today, yest], n = 0;
+  for (i = days.length - 1; i >= 0 && n < 8; i--) {
+    var dd = days[i].date;
+    if (dd !== today && dd !== yest && (days[i].n || days[i].pending)) { list.push(dd); n++; }
+  }
+  for (i = 0; i < list.length; i++)
+    h += '<span class="pill' + (list[i] === _dyDay ? ' on' : '') + '" onclick="pickDay(\'' + list[i] + '\')">' +
+         (i < 2 ? dayName(list[i]) : shortDay(list[i])) + '</span>';
+  h += '<input type="date" id="dpick" min="' + esc(_dy.since) + '" max="' + today + '" value="' + esc(_dyDay) +
+       '" onchange="pickDay(this.value)" title="Elige cualquier día desde el 22 oct">';
+  el('dchips').innerHTML = h;
+  // el día elegido
+  var x = findDay(days, _dyDay), isP = _dyGroup === 'parlays';
+  el('dtitle').textContent = (dayName(_dyDay) === fullDay(_dyDay) ? '' : dayName(_dyDay) + ' · ') + fullDay(_dyDay);
+  el('dhead').innerHTML = isP ? '<tr><th>Hora</th><th>Parlay</th><th>Partidos</th><th>Momio</th><th>Resultado</th><th>Ganancia</th></tr>' :
+    '<tr><th class="hide-sm">Liga</th><th>Partido</th><th>Marcador</th><th>Apuesta</th><th>Resultado</th><th>Ganancia</th></tr>';
+  if (!x || !x.items.length) {
+    el('dkpis').innerHTML = '';
+    el('ditems').innerHTML = '<tr><td colspan="6" class="muted">Ese día no hubo ' + DY_NAMES[_dyGroup] + '.</td></tr>';
+  } else {
+    var cls = x.units >= 0 ? 'pos' : 'neg', ccls = x.cum >= 0 ? 'pos' : 'neg';
+    el('dkpis').innerHTML = kpi(x.won, '✅ Ganados', 'pos') + kpi(x.lost, '❌ Perdidos', 'neg') +
+      (x.push ? kpi(x.push, '↔️ Devueltos') : '') + kpi(p100(x.hit), '% de acierto') +
+      kpi(money(x.units), 'Ese día, apostando 50 a cada uno', x.n ? cls : '') +
+      kpi(money(x.cum), 'Acumulado desde el 22 oct hasta ese día', ccls) +
+      (x.pending ? kpi(x.pending, '⏳ Faltan (en juego o por empezar)') : '') +
+      (x.provisional ? kpi(x.provisional, 'Por confirmar (se cobran en la noche)') : '');
+    h = '';
+    for (i = 0; i < x.items.length; i++) {
+      var it = x.items[i];
+      h += isP ? '<tr><td class="nw">' + esc(it.time) + '</td><td>' + esc(it.match) + '</td><td class="small">' + esc(it.type) + '</td>' +
+                 '<td class="nw">' + esc(it.odds || '') + '</td><td>' + dayRes(it) + '</td><td>' + dayMoney(it) + '</td></tr>' :
+        '<tr><td class="hide-sm muted small">' + esc(it.league) + '</td><td>' + esc(it.match) + '</td>' +
+        '<td class="sc">' + (it.score ? it.score[0] + ' - ' + it.score[1] : '') + '</td>' +
+        '<td>' + (it.rule && _dyGroup === 'picks' ? '🎯 ' : '') + famIcon(it.family) + ' ' + esc(it.type) + '</td>' +
+        '<td>' + dayRes(it) + '</td><td>' + dayMoney(it) + '</td></tr>';
+    }
+    el('ditems').innerHTML = h;
+  }
+  // la gráfica de cada día: solo los días con algo terminado, en el rango elegido
+  var from = _dyRange === 'all' ? '' : mxday(new Date().getTime() - (+_dyRange - 1) * 86400000);
+  var shown = [], labels = [], bars = [], colors = [], cum = [];
+  for (i = 0; i < days.length; i++) if (days[i].n && days[i].date >= from) shown.push(days[i]);
+  for (i = 0; i < shown.length; i++) {
+    labels.push(shortDay(shown[i].date) + ' ' + MESES[_ymdDate(shown[i].date).getUTCMonth()]);
+    bars.push(Math.round(shown[i].units * STAKE)); cum.push(Math.round(shown[i].cum * STAKE));
+    colors.push(shown[i].date === _dyDay ? '#60a5fa' : shown[i].units >= 0 ? '#22c55e' : '#ef4444');
+  }
+  chart('cdays', { type: 'bar', data: { labels: labels, datasets: [
+      { label: 'Ese día', data: bars, backgroundColor: colors, yAxisID: 'd' },
+      { label: 'Acumulado desde el 22 oct', data: cum, type: 'line', borderColor: '#fbbf24', fill: false, yAxisID: 'd', pointRadius: 2 }] },
+    options: { legend: { labels: { fontColor: '#94a3b8', boxWidth: 12 } },
+      // después del clic: redibujar la gráfica dentro de su propio evento la dejaba en null (setHoverStyle)
+      onClick: function(evt, els){ if (els && els.length) { var dd = shown[els[0]._index].date; setTimeout(function(){ pickDay(dd); }, 0); } },
+      scales: { xAxes: [{ ticks: { maxTicksLimit: 16, fontColor: '#94a3b8' } }],
+                yAxes: [{ id: 'd', position: 'left', ticks: { fontColor: '#94a3b8', callback: function(v){ return signed(v); } } }] },
+      tooltips: { callbacks: {
+        title: function(it){ return fullDay(shown[it[0].index].date); },
+        label: function(it, data){
+          var dd = shown[it.index];
+          return it.datasetIndex === 0 ? 'Ese día: ' + signed(it.yLabel) + ' · ' + dd.won + ' ganados y ' + dd.lost + ' perdidos' :
+                 'Acumulado: ' + signed(it.yLabel); } } } } });
+  // por semana
+  var wl = [], wv = [], wc = [];
+  for (i = 0; i < g.weeks.length; i++) {
+    if (g.weeks[i].week < from.slice(0, 10) && _dyRange !== 'all' && i < g.weeks.length - 5) continue;
+    wl.push('sem. del ' + shortDate(g.weeks[i].week)); wv.push(Math.round(g.weeks[i].units * STAKE));
+    wc.push(g.weeks[i].units >= 0 ? '#22c55e' : '#ef4444');
+  }
+  var wk = g.weeks.slice(g.weeks.length - wl.length);
+  chart('cweeks', { type: 'bar', data: { labels: wl, datasets: [{ label: 'La semana', data: wv, backgroundColor: wc }] },
+    options: { legend: { display: false },
+      scales: { xAxes: [{ ticks: { fontColor: '#94a3b8' } }], yAxes: [{ ticks: { fontColor: '#94a3b8', callback: function(v){ return signed(v); } } }] },
+      tooltips: { callbacks: { label: function(it){ var w = wk[it.index];
+        return signed(it.yLabel) + ' · ' + w.won + ' ganados y ' + w.lost + ' perdidos · acierto ' + p100(w.hit); } } } } });
+  // todos los días, del más nuevo
+  h = '';
+  for (i = days.length - 1; i >= 0; i--) {
+    var d = days[i];
+    if (!d.n && !d.pending) continue;
+    h += '<tr class="' + (d.date === _dyDay ? 'on' : '') + '" onclick="pickDay(\'' + d.date + '\')"><td class="nw">' + fullDay(d.date) +
+         (d.pending ? ' <span class="small muted">· faltan ' + d.pending + '</span>' : '') + '</td>' +
+         '<td class="sc">' + d.won + '-' + d.lost + '</td><td>' + p100(d.hit) + '</td><td>' + (d.n ? _units(d.units) : '') + '</td>' +
+         '<td>' + _units(d.cum) + '</td></tr>';
+  }
+  el('dlist').innerHTML = h || '<tr><td colspan="5" class="muted">Todavía no hay ' + DY_NAMES[_dyGroup] + ' terminados.</td></tr>';
+}
+function loadDays(fresh){
+  getJSON('/api/board/days' + (fresh ? '?fresh=1' : ''), function(d){ _dy = d; renderDays(); },
+    function(msg){ el('ditems').innerHTML = '<tr><td class="muted">' + esc(msg) + '</td></tr>'; });
+}
+(function(){
+  var pills = el('dgroups').getElementsByTagName('span');
+  for (var i = 0; i < pills.length; i++) if (pills[i].getAttribute('data-g'))
+    pills[i].onclick = function(){ _dyGroup = this.getAttribute('data-g'); _storeSet('dgroup', _dyGroup); renderDays(); };
+  var rp = el('dranges').getElementsByTagName('span');
+  for (var j = 0; j < rp.length; j++)
+    rp[j].onclick = function(){ _dyRange = this.getAttribute('data-r'); _storeSet('drange', _dyRange); renderDays(); };
 })();
 
 // ── Por liga (v2.10.0, 7-nov-26) ──
