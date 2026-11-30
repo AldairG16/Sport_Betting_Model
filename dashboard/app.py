@@ -1276,6 +1276,11 @@ PAGE = """<!DOCTYPE html>
   .cb canvas { width:100%!important; height:215px!important; }
   .cb.wide { height:300px; margin:12px 0; } .cb.wide canvas { height:255px!important; }
   .cb.free { height:auto; margin:12px 0; } .chartbox { position:relative; height:300px; }
+  .stakes .sp { display:inline-block; margin-left:4px; padding:1px 7px; border-radius:99px; border:1px solid var(--line);
+    cursor:pointer; color:var(--muted); font-size:.78rem; }
+  .stakes .sp.on { background:var(--blue); border-color:var(--blue); color:#fff; }
+  details.sec { margin:12px 0; } details.sec > summary { cursor:pointer; color:var(--muted); font-size:.85rem; padding:6px 0; }
+  #xsbody tr.on td { background:var(--card2); font-weight:600; }
   .trend { background:var(--card); border-radius:10px; padding:10px 12px; margin-bottom:12px; font-size:.88rem; line-height:1.6; }
   .trend a, #dlist tr { cursor:pointer; } .trend a { text-decoration:underline; }
   #dlist tr.on td { background:var(--card2); }
@@ -1310,6 +1315,8 @@ PAGE = """<!DOCTYPE html>
   <h1>⚽ Apuestas <span id="ver" class="muted small"></span></h1>
   <span class="chip" id="chiptarget">🎯 …</span>
   <span class="chip" id="chiptoday">Hoy …</span>
+  <span class="chip stakes" id="stakes" title="Cuánto se apuesta a cada uno en todas las cuentas de la página (picks y parlays)">💵 Apostando
+    <span class="sp" data-s="50">50</span><span class="sp" data-s="100">100</span><span class="sp" data-s="250">250</span><span class="sp" data-s="500">500</span><span class="sp" data-s="1000">1,000</span></span>
   <button class="chip rf" id="refresh" title="Vuelve a leer todo ahora (solo se actualiza sola cada 5 min)">🔄 Actualizar</button>
   <span class="small muted" id="updated"></span>
 </header>
@@ -1317,12 +1324,8 @@ PAGE = """<!DOCTYPE html>
 <div class="tabs" id="tabs">
   <button class="tab" data-tab="proximos">Próximos</button>
   <button class="tab" data-tab="parlay">Parlay</button>
-  <button class="tab" data-tab="anteriores">Anteriores</button>
-  <button class="tab" data-tab="dias">Por día</button>
-  <button class="tab" data-tab="resultados">Ganadas y perdidas</button>
-  <button class="tab" data-tab="ligas">Por liga</button>
-  <button class="tab" data-tab="equipos">Equipos</button>
-  <button class="tab" data-tab="graficas">Gráficas</button>
+  <button class="tab" data-tab="resultados" title="Por día, la tendencia, por liga, por tipo de apuesta y las gráficas">Resultados</button>
+  <button class="tab" data-tab="partidos" title="Los partidos jugados y la historia de cada equipo">Partidos</button>
 </div>
 
 <div class="pane" id="tab-proximos">
@@ -1353,14 +1356,19 @@ PAGE = """<!DOCTYPE html>
   </details>
 </div>
 
-<div class="pane" id="tab-dias">
-  <div class="bar" id="dgroups">
+<div class="pane" id="tab-resultados">
+  <div class="bar" id="rsel">
     <span class="pill" data-g="rule" title="Solo las apuestas recomendadas (🎯)">🎯 Recomendados</span>
     <span class="pill" data-g="picks" title="Todos los picks del programa desde el 22 oct">🤖 Todos los picks</span>
     <span class="pill" data-g="parlays" title="Los parlays con bono">🧩 Parlays</span>
-    <span class="small muted" style="margin-left:auto">Apostando 50 a cada uno al momio de PlayDoit · cuentan los ya terminados; los "por confirmar" se cobran en la noche</span>
+    <span class="small muted" style="margin-left:auto">Apostando <span class="stk">50</span> a cada uno al momio de PlayDoit · cuentan los ya terminados; los "por confirmar" se cobran en la noche</span>
   </div>
   <div class="trend" id="dtrend"></div>
+  <div class="day">¿Y si hubiéramos apostado más? · lo mismo, con otra cantidad en cada uno</div>
+  <div class="tbl"><table><thead id="xshead"></thead><tbody id="xsbody"></tbody></table></div>
+  <div class="small muted" id="xsnote" style="margin:4px 0 4px"></div>
+
+  <div class="day">Por día</div>
   <div class="bar" id="dchips"></div>
   <div class="day" id="dtitle"></div>
   <div class="kpis" id="dkpis"></div>
@@ -1370,82 +1378,60 @@ PAGE = """<!DOCTYPE html>
     <span class="pill" data-r="30">Últimos 30 días</span>
     <span class="pill" data-r="all">Desde el 22 oct</span>
   </div>
-  <div class="cb wide"><h3>Lo que dejó cada día (barras) y lo acumulado (línea) · apostando 50 a cada uno · toca un día para verlo</h3><canvas id="cdays"></canvas></div>
-  <div class="cb wide"><h3>Por semana, de lunes a domingo · apostando 50 a cada uno</h3><canvas id="cweeks"></canvas></div>
-  <div class="tbl"><table><thead><tr><th>Día</th><th title="Ganados - perdidos">G-P</th><th>Acierto</th><th>Ese día</th><th>Acumulado</th></tr></thead>
-    <tbody id="dlist"></tbody></table></div>
-</div>
+  <div class="cb wide"><h3>Lo que dejó cada día (barras) y lo acumulado (línea) · apostando <span class="stk">50</span> a cada uno · toca un día para verlo</h3><canvas id="cdays"></canvas></div>
+  <div class="cb wide"><h3>Por semana, de lunes a domingo · apostando <span class="stk">50</span> a cada uno</h3><canvas id="cweeks"></canvas></div>
+  <details class="sec"><summary>Ver todos los días</summary>
+    <div class="tbl"><table><thead><tr><th>Día</th><th title="Ganados - perdidos">G-P</th><th>Acierto</th><th>Ese día</th><th>Acumulado</th></tr></thead>
+      <tbody id="dlist"></tbody></table></div>
+  </details>
 
-<div class="pane" id="tab-resultados">
-  <div class="bar" id="rgroups">
-    <span class="pill on" data-g="picks" title="Todos los picks del programa desde el 22 oct">🤖 Todos los picks</span>
-    <span class="pill" data-g="rule" title="Solo las apuestas recomendadas (🎯)">🎯 Recomendados</span>
-    <span class="pill" data-g="bets" title="Las apuestas con dinero real registradas">💰 Apuestas reales</span>
-    <span class="small muted" style="margin-left:auto">Solo partidos ya terminados y cobrados · la ganancia es apostando 50 a cada uno al momio de PlayDoit</span>
-  </div>
-  <div class="kpis" id="rkpis"></div>
-  <div class="cb wide"><h3>Ganadas y perdidas por día · ganancia acumulada apostando 50 a cada uno</h3><canvas id="cdaily"></canvas></div>
-  <div class="grid2">
-    <div class="tbl"><table><thead><tr><th>Tipo de apuesta</th><th title="Ganadas - perdidas">G-P</th><th>Acierto</th><th title="Apostando 50 a cada uno">Ganancia</th></tr></thead>
+  <div id="rpicksonly">
+    <div class="day">Por liga</div>
+    <div class="bar" id="lperiods">
+      <span class="pill on" data-p="today" title="Los partidos de hoy: los que ya terminaron y los que faltan">📅 Hoy</span>
+      <span class="pill" data-p="since" title="Todos los partidos ya cobrados desde el 22 oct">📊 Desde el 22 oct</span>
+    </div>
+    <div class="small muted" id="lnote" style="margin:0 0 10px"></div>
+    <div class="kpis" id="lkpis"></div>
+    <div class="tbl"><table><thead><tr id="lhead"></tr></thead>
+      <tbody id="lbody"><tr><td colspan="6" class="muted">Cargando…</td></tr></tbody></table></div>
+    <div class="cb free"><h3>Ganancia por liga desde el 22 oct, apostando <span class="stk">50</span> a cada uno</h3><div class="chartbox" id="cleaguesbox"><canvas id="cleagues"></canvas></div></div>
+
+    <div class="day">Por tipo de apuesta, desde el 22 oct · solo lo ya cobrado</div>
+    <div class="kpis" id="rkpis"></div>
+    <div class="tbl"><table><thead><tr><th>Tipo de apuesta</th><th title="Ganadas - perdidas">G-P</th><th>Acierto</th><th>Ganancia</th></tr></thead>
       <tbody id="rtypes"></tbody></table></div>
-    <div class="tbl"><table><thead><tr><th>Liga</th><th title="Ganadas - perdidas">G-P</th><th>Acierto</th><th title="Apostando 50 a cada uno">Ganancia</th></tr></thead>
-      <tbody id="rleagues"></tbody></table></div>
+    <div class="grid2">
+      <div class="tbl"><table><thead><tr><th colspan="4">✅ Mejores aciertos</th></tr></thead><tbody id="rbest"></tbody></table></div>
+      <div class="tbl"><table><thead><tr><th colspan="4">❌ Fallos en los que el programa estaba más seguro</th></tr></thead><tbody id="rworst"></tbody></table></div>
+    </div>
   </div>
-  <div class="cb free"><h3>Ganancia por liga, apostando 50 a cada uno</h3><div class="chartbox" id="cleaguesbox"><canvas id="cleagues"></canvas></div></div>
-  <div class="grid2">
-    <div class="tbl"><table><thead><tr><th colspan="4">✅ Mejores aciertos</th></tr></thead><tbody id="rbest"></tbody></table></div>
-    <div class="tbl"><table><thead><tr><th colspan="4">❌ Fallos en los que el programa estaba más seguro</th></tr></thead><tbody id="rworst"></tbody></table></div>
-  </div>
+  <div class="small muted" id="rparlaynote" style="display:none;margin:12px 0">Los parlays por tipo (de 3, de 6, de 9, del día, de un horario), su historial y los de otros mercados están en la pestaña Parlay.</div>
+
+  <details class="sec" id="rmore"><summary>Más gráficas: lo acumulado desde septiembre, cuántas veces ganó el favorito cada semana y lo que propone el modelo</summary>
+    <div class="grid2">
+      <div class="cb"><h3>Ganancia acumulada de los picks, apostando <span class="stk">50</span> a cada uno</h3><canvas id="cpicks"></canvas></div>
+      <div class="cb"><h3>% de veces que ganó el favorito, por semana</h3><canvas id="cacc"></canvas></div>
+    </div>
+    <div class="cb"><h3>Ganancia por semana de las apuestas que propone el modelo, apostando <span class="stk">50</span> a cada una</h3><canvas id="cprops"></canvas></div>
+  </details>
 </div>
 
-<div class="pane" id="tab-ligas">
-  <div class="bar" id="lperiods">
-    <span class="pill on" data-p="today" title="Los partidos de hoy: los que ya terminaron y los que faltan">📅 Hoy</span>
-    <span class="pill" data-p="since" title="Todos los partidos ya cobrados desde el 22 oct">📊 Desde el 22 oct</span>
-  </div>
-  <div class="bar" id="lgroups">
-    <span class="pill on" data-g="picks" title="El pick de cada partido que analizó el programa">🤖 Todos los partidos</span>
-    <span class="pill" data-g="rule" title="Solo las apuestas recomendadas">🎯 Solo recomendados</span>
-  </div>
-  <div class="small muted" id="lnote" style="margin:0 0 10px"></div>
-  <div class="kpis" id="lkpis"></div>
-  <div class="tbl"><table><thead><tr id="lhead"></tr></thead>
-    <tbody id="lbody"><tr><td colspan="6" class="muted">Cargando…</td></tr></tbody></table></div>
-</div>
-
-<div class="pane" id="tab-anteriores">
+<div class="pane" id="tab-partidos">
   <div class="kpis" id="pkpis"></div>
   <div class="bar">
     <select id="pleague"><option value="">Todas las ligas</option></select>
-    <input type="text" id="pteam" placeholder="Buscar equipo">
+    <input type="text" id="pteam" placeholder="Buscar equipo (escribe 3 letras para ver su historia)">
     <span class="pill" id="ponly" title="Solo los partidos que analizó el programa">🤖 Solo analizados</span>
   </div>
+  <div class="teams" id="teamlist"></div>
+  <div id="teamview"></div>
   <div class="tbl"><table><thead><tr><th class="hide-sm">Liga</th><th style="text-align:right">Local</th><th></th><th>Visitante</th>
     <th title="Córners local - visitante">Córners</th><th title="Tarjetas del partido (roja = 1)" class="hide-sm">Tarjetas</th>
     <th title="¿Pasó lo que el programa veía más probable?">🤖</th><th title="¿Pasó lo que Pinnacle veía más probable?">🏦</th>
     <th title="Pick del programa">Pick</th><th title="Apuestas con dinero real" class="hide-sm">Apuesta</th></tr></thead>
     <tbody id="pastbody"><tr><td colspan="10" class="muted">Cargando…</td></tr></tbody></table></div>
   <button class="more" id="pmore" style="display:none">Ver más</button>
-</div>
-
-<div class="pane" id="tab-equipos">
-  <div class="bar">
-    <select id="tleague"><option value="">Todas las ligas</option></select>
-    <input type="text" id="tsearch" placeholder="Buscar equipo">
-  </div>
-  <div class="teams" id="teamlist"></div>
-  <div id="teamview"></div>
-</div>
-
-<div class="pane" id="tab-graficas">
-  <div class="grid2">
-    <div class="cb"><h3>Ganancia acumulada de los picks, apostando 50 a cada uno</h3><canvas id="cpicks"></canvas></div>
-    <div class="cb"><h3>% de veces que ganó el favorito, por semana</h3><canvas id="cacc"></canvas></div>
-  </div>
-  <div class="grid2">
-    <div class="cb"><h3>Ganancia por tipo de apuesta desde el 22 oct, apostando 50 a cada uno</h3><canvas id="cfam"></canvas></div>
-    <div class="cb"><h3>Ganancia por semana de las apuestas que propone el modelo, apostando 50 a cada una</h3><canvas id="cprops"></canvas></div>
-  </div>
 </div>
 <script src="/ui_es5.js?v=__V__"></script></body></html>""".replace("__HOW_TO_READ__", HOW_TO_READ)
 

@@ -100,7 +100,7 @@ def test_today_has_every_match_of_the_day_finished_or_not():
                                                    "Primera División (Argentina)", "Pro League (Bélgica)"]
     assert {k: g["total"][k] for k in ("n", "won", "lost", "pending", "priced")} == \
         {"n": 7, "won": 3, "lost": 1, "pending": 3, "priced": 4}
-    assert g["total"]["units"] == round(0.403 - 1 + 0.64 + 0.582, 2)
+    assert g["total"]["units"] == round(0.403 - 1 + 0.64 + 0.582, 4)
     mx = g["leagues"][2]
     assert {k: mx[k] for k in ("n", "won", "lost", "pending")} == {"n": 2, "won": 1, "lost": 0, "pending": 1}
     # el que se está jugando primero, luego los terminados; el terminado sin cobrar sale "por confirmar"
@@ -122,7 +122,8 @@ def _block():
     b = JS.index("function renderLeagues")
     one = lambda n: re.search(r"^function " + n + r"\(.*$", JS, re.M).group(0)
     return ("function _storeGet(k, d){ return d; }\n" + one("esc") + "\n" + one("shortDate") + "\n" +
-            re.search(r"^var STAKE = .*$", JS, re.M).group(0) + "\n" + one("signed") + "\n" + one("money") + "\n" +
+            re.search(r"^var STAKE = .*$", JS, re.M).group(0) + "\n" + one("signed") + "\n" + one("stakeTxt") + "\n" +
+            one("money") + "\n" +
             one("_units") + "\n" + re.search(r"^var MESES = .*$", JS, re.M).group(0) + "\n" +
             re.search(r"^var DIAS = .*$", JS, re.M).group(0) + "\n" + JS[a:b])
 

@@ -18,9 +18,15 @@ window.onerror = function(msg, src, line){
 function el(id){ return document.getElementById(id); }
 function esc(s){ return String(s === null || s === undefined ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 // la ganancia a 1 unidad dicha apostando 50 a cada uno (el dueño, 8-nov-26: "todo a 50"; decía +0.45u)
-var STAKE = 50;
+// v2.20.0 (30-nov-26), el dueño: "veo que los cálculos son con 50 pesos, pero dentro del dashboard
+// hazme diferentes resultados de cómo iríamos si le hubiéramos metido 100, 250, 500 y mil pesos".
+// La misma cantidad en cada uno: todo escala igual. Se elige en el encabezado y se recuerda.
+var STAKES = [50, 100, 250, 500, 1000];
+var STAKE = +_storeGet('stake', '50');
+if (STAKES.indexOf(STAKE) < 0) STAKE = 50;
 // sin el ruido del decimal (-0.55 × 50 = -27.500000000000004 → -27), como telegram_reports.money
-function signed(n){ n = Math.round(Math.round((n || 0) * 1e6) / 1e6); return (n > 0 ? '+' : '') + n; }
+function signed(n){ n = Math.round(Math.round((n || 0) * 1e6) / 1e6) || 0; return (n > 0 ? '+' : '') + n.toLocaleString('es-MX'); }   // || 0: sin "-0"
+function stakeTxt(v){ return (v === undefined ? STAKE : v).toLocaleString('es-MX'); }
 function money(v){ return signed((v || 0) * STAKE); }
 function staked(list){ var o = []; for (var i = 0; i < list.length; i++) o.push(list[i] === null || list[i] === undefined ? null : Math.round(list[i] * STAKE)); return o; }
 function p100(v){ return v === null || v === undefined ? '—' : Math.round(v * 100) + '%'; }
@@ -111,18 +117,14 @@ function refreshAll(manual){
   _refreshing = true; _changed = 0;
   var b = el('refresh');
   if (b) { b.disabled = true; b.innerHTML = '⏳ Actualizando…'; }
-  var cur = _storeGet('tab2', 'proximos');
+  var cur = tabName(_storeGet('tab2', 'proximos'));
   for (var t in _loaded) if (t !== cur) _loaded[t] = false;
   _detCache = {};
   loadHeader();
   loadUpcoming();
-  if (cur === 'anteriores') loadPast(true);
-  else if (cur === 'dias') loadDays(true);
-  else if (cur === 'resultados') loadResults(true);
-  else if (cur === 'ligas') loadLeagues(true);
+  if (cur === 'partidos') loadPast(true);
+  else if (cur === 'resultados') { loadDays(true); loadResults(true); loadLeagues(true); if (manual && _chartsOpen) loadCharts(true); }
   else if (cur === 'parlay') loadParlay();
-  else if (manual && cur === 'equipos') loadTeams();
-  else if (manual && cur === 'graficas') loadCharts(true);
   refreshDone();
 }
 function refreshDone(){
@@ -140,8 +142,13 @@ function refreshDone(){
 }
 
 // ── Pestañas ──
-var TABS = ['proximos', 'parlay', 'anteriores', 'dias', 'resultados', 'ligas', 'equipos', 'graficas'], _loaded = {};
+// v2.20.0 (30-nov-26), el dueño: "tenemos demasiadas pestañas, busca unirlas": Resultados junta Por día,
+// Ganadas y perdidas, Por liga y Gráficas; Partidos junta Anteriores y Equipos
+var TABS = ['proximos', 'parlay', 'resultados', 'partidos'], _loaded = {};
+var TAB_ALIAS = { dias: 'resultados', ligas: 'resultados', graficas: 'resultados', anteriores: 'partidos', equipos: 'partidos' };
+function tabName(n){ return TAB_ALIAS[n] || n; }
 function showTab(name){
+  name = tabName(name);
   if (TABS.indexOf(name) < 0) name = 'proximos';
   var b = el('tabs').getElementsByTagName('button');
   for (var i = 0; i < b.length; i++) b[i].className = 'tab' + (b[i].getAttribute('data-tab') === name ? ' on' : '');
@@ -149,13 +156,9 @@ function showTab(name){
   _storeSet('tab2', name);
   if (_loaded[name]) return;
   _loaded[name] = true;
-  if (name === 'anteriores') loadPast();
+  if (name === 'partidos') loadPast();
   else if (name === 'parlay') loadParlay();
-  else if (name === 'dias') loadDays();
-  else if (name === 'resultados') loadResults();
-  else if (name === 'ligas') loadLeagues();
-  else if (name === 'equipos') loadTeams();
-  else if (name === 'graficas') loadCharts();
+  else if (name === 'resultados') { loadDays(); loadResults(); loadLeagues(); }
 }
 (function(){
   var b = el('tabs').getElementsByTagName('button');
@@ -506,28 +509,33 @@ function openPast(i){
     function(msg){ box.innerHTML = '<div class="muted small">' + esc(msg) + '</div>'; });
 }
 function kpi(v, l, cls){ return '<div class="k"><div class="v ' + (cls || '') + '">' + v + '</div><div class="l">' + l + '</div></div>'; }
-function loadPast(fresh){
-  getJSON('/api/board/past' + (fresh ? '?fresh=1' : ''), function(d){
-    _past = d.rows;
-    var s = d.summary;
-    el('pkpis').innerHTML = kpi(s.matches, 'Partidos desde el ' + shortDate(d.since)) +
+var _pastSum = null;
+function renderPastKpis(){
+  var s = _pastSum.summary, since = _pastSum.since;
+  el('pkpis').innerHTML = kpi(s.matches, 'Partidos desde el ' + shortDate(since)) +
       kpi(p100(s.model_hit), '🤖 Veces que el programa atinó el resultado (de ' + s.analyzed + ' partidos)') +
       kpi(p100(s.pin_hit), '🏦 Veces que Pinnacle atinó el resultado') +
       kpi(s.picks_fixed.n ? s.picks_fixed.won + ' / ' + s.picks_fixed.n : '—', 'Picks ganados / jugados, desde el 22 oct' +
-          (s.picks_fixed.priced ? ' · apostando 50: ' + money(s.picks_fixed.profit) : ''), s.picks_fixed.profit >= 0 ? 'pos' : 'neg') +
+          (s.picks_fixed.priced ? ' · apostando ' + stakeTxt() + ': ' + money(s.picks_fixed.profit) : ''), s.picks_fixed.profit >= 0 ? 'pos' : 'neg') +
       kpi(s.picks_rule.n ? s.picks_rule.won + ' / ' + s.picks_rule.n : '—', '🎯 Recomendados ganados / jugados' +
-          (s.picks_rule.priced ? ' · apostando 50: ' + money(s.picks_rule.profit) : ''), s.picks_rule.profit >= 0 ? 'pos' : 'neg') +
+          (s.picks_rule.priced ? ' · apostando ' + stakeTxt() + ': ' + money(s.picks_rule.profit) : ''), s.picks_rule.profit >= 0 ? 'pos' : 'neg') +
       kpi(s.picks_old.n ? s.picks_old.won + ' / ' + s.picks_old.n : '—', '↺ Picks antes del 22 oct (versión con error)' +
-          (s.picks_old.priced ? ' · apostando 50: ' + money(s.picks_old.profit) : ''), s.picks_old.profit >= 0 ? 'pos' : 'neg') +
-      kpi(s.bets ? money(s.bets_profit) : '—', '💰 Apuestas reales (' + s.bets + ') · apostando 50 a cada una', s.bets_profit >= 0 ? 'pos' : 'neg');
+          (s.picks_old.priced ? ' · apostando ' + stakeTxt() + ': ' + money(s.picks_old.profit) : ''), s.picks_old.profit >= 0 ? 'pos' : 'neg') +
+      kpi(s.bets ? money(s.bets_profit) : '—', '💰 Apuestas reales (' + s.bets + ') · apostando ' + stakeTxt() + ' a cada una', s.bets_profit >= 0 ? 'pos' : 'neg');
+}
+function loadPast(fresh){
+  getJSON('/api/board/past' + (fresh ? '?fresh=1' : ''), function(d){
+    _past = d.rows;
+    _pastSum = { summary: d.summary, since: d.since };
+    renderPastKpis();
     var lg = {}, list = [];
     for (var i = 0; i < _past.length; i++) if (!lg[_past[i].league]) { lg[_past[i].league] = 1; list.push(_past[i].league); }
     fillSelect('pleague', list.sort());
     renderPast();
   }, function(msg){ el('pastbody').innerHTML = '<tr><td colspan="10" class="muted">' + esc(msg) + '</td></tr>'; });
 }
-el('pleague').onchange = function(){ _pastShown = 150; renderPast(); };
-el('pteam').onkeyup = function(){ _pastShown = 150; renderPast(); };
+el('pleague').onchange = function(){ _pastShown = 150; renderPast(); renderTeams(); };
+el('pteam').onkeyup = function(){ _pastShown = 150; renderPast(); renderTeams(); };
 el('ponly').onclick = function(){ _pastOnly = !_pastOnly; this.className = 'pill' + (_pastOnly ? ' on' : ''); _pastShown = 150; renderPast(); };
 el('pmore').onclick = function(){ _pastShown += 150; renderPast(); };
 
@@ -544,43 +552,24 @@ function resRow(g, minN){
 }
 function renderResults(){
   if (!_res) return;
+  if (!_res.groups[_resGroup]) _resGroup = 'rule';
   var g = _res.groups[_resGroup], t = g.total, i, h;
-  var pills = el('rgroups').getElementsByTagName('span');
-  for (i = 0; i < pills.length; i++) if (pills[i].getAttribute('data-g'))
-    pills[i].className = 'pill' + (pills[i].getAttribute('data-g') === _resGroup ? ' on' : '');
   el('rkpis').innerHTML = kpi(t.won, '✅ Ganadas', 'pos') + kpi(t.lost, '❌ Perdidas', 'neg') +
     kpi(t.push, '↔️ Devueltas / anuladas') + kpi(p100(t.hit), '% de acierto') +
-    kpi(money(t.units), 'Apostando 50 a cada uno', t.units >= 0 ? 'pos' : 'neg');
-  var labels = [], lost = [];
-  for (i = 0; i < g.daily.dates.length; i++) { labels.push(shortDate(g.daily.dates[i])); lost.push(-g.daily.lost[i]); }
+    kpi(money(t.units), 'Apostando ' + stakeTxt() + ' a cada uno', t.units >= 0 ? 'pos' : 'neg');
   var tick = { fontColor: '#94a3b8' };
-  chart('cdaily', { type: 'bar', data: { labels: labels, datasets: [
-      { label: '✅ Ganadas', data: g.daily.won, backgroundColor: '#22c55e', stack: 'gp', yAxisID: 'n' },
-      { label: '❌ Perdidas', data: lost, backgroundColor: '#ef4444', stack: 'gp', yAxisID: 'n' },
-      { label: 'Ganancia acumulada (apostando 50)', data: staked(g.daily.units), type: 'line', borderColor: '#60a5fa', fill: false, yAxisID: 'u' }] },
-    options: { legend: { labels: { fontColor: '#94a3b8', boxWidth: 12 } },
-      scales: { xAxes: [{ stacked: true, ticks: { maxTicksLimit: 12, fontColor: '#94a3b8' } }],
-                yAxes: [{ id: 'n', stacked: true, position: 'left', ticks: { fontColor: '#94a3b8', callback: function(v){ return Math.abs(v); } } },
-                        { id: 'u', position: 'right', gridLines: { drawOnChartArea: false },
-                          ticks: { fontColor: '#60a5fa', callback: function(v){ return signed(v); } } }] },
-      tooltips: { callbacks: { label: function(it, data){
-        var ds = data.datasets[it.datasetIndex];
-        return ds.label + ': ' + (ds.yAxisID === 'u' ? signed(it.yLabel) : Math.abs(it.yLabel)); } } } } });
   h = '';
   for (i = 0; i < g.by_type.length; i++) h += resRow(g.by_type[i], _res.min_n);
   el('rtypes').innerHTML = h || '<tr><td colspan="4" class="muted">Todavía no hay apuestas terminadas.</td></tr>';
-  h = '';
   var ll = [], lu = [], lc = [];
   for (i = 0; i < g.by_league.length; i++) {
     var lg = g.by_league[i];
-    h += resRow(lg, _res.min_n);
     ll.push(lg.name + ' (' + lg.won + '-' + lg.lost + ')'); lu.push(Math.round(lg.units * STAKE));
     lc.push(lg.few ? (lg.units >= 0 ? 'rgba(34,197,94,.35)' : 'rgba(239,68,68,.35)') : (lg.units >= 0 ? '#22c55e' : '#ef4444'));
   }
-  el('rleagues').innerHTML = h || '<tr><td colspan="4" class="muted">Todavía no hay apuestas terminadas.</td></tr>';
   el('cleaguesbox').style.height = Math.max(160, 40 + 22 * ll.length) + 'px';   // una barra por liga
   chart('cleagues', { type: 'horizontalBar', data: { labels: ll, datasets: [{ data: lu, backgroundColor: lc }] },
-    options: { legend: { display: false }, scales: { xAxes: [{ ticks: tick }], yAxes: [{ ticks: tick }] },
+    options: { legend: { display: false }, scales: { xAxes: [{ ticks: { fontColor: '#94a3b8', callback: function(v){ return signed(v); } } }], yAxes: [{ ticks: tick }] },
                tooltips: { callbacks: { label: function(it){ var x = g.by_league[it.index];
                  return money(x.units) + ' · acierto ' + p100(x.hit) + (x.few ? ' · pocos datos' : ''); } } } } });
   h = '';
@@ -602,11 +591,6 @@ function loadResults(fresh){
   getJSON('/api/board/results' + (fresh ? '?fresh=1' : ''), function(d){ _res = d; renderResults(); },
     function(msg){ el('rkpis').innerHTML = '<div class="muted">' + esc(msg) + '</div>'; });
 }
-(function(){
-  var pills = el('rgroups').getElementsByTagName('span');
-  for (var i = 0; i < pills.length; i++) if (pills[i].getAttribute('data-g'))
-    pills[i].onclick = function(){ _resGroup = this.getAttribute('data-g'); _storeSet('rgroup', _resGroup); renderResults(); };
-})();
 
 // ── Por día (v2.19.0, 30-nov-26) ──
 // El dueño: "necesito tener mayor visibilidad, por ejemplo resultados de ciertos
@@ -660,9 +644,6 @@ function renderDays(){
   if (!_dy) return;
   if (!_dy.groups[_dyGroup]) _dyGroup = 'rule';
   var g = _dy.groups[_dyGroup], days = g.days, today = mxday(), i, h = '';
-  var pills = el('dgroups').getElementsByTagName('span');
-  for (i = 0; i < pills.length; i++) if (pills[i].getAttribute('data-g'))
-    pills[i].className = 'pill' + (pills[i].getAttribute('data-g') === _dyGroup ? ' on' : '');
   var rp = el('dranges').getElementsByTagName('span');
   for (i = 0; i < rp.length; i++) rp[i].className = 'pill' + (rp[i].getAttribute('data-r') === _dyRange ? ' on' : '');
   el('dtrend').innerHTML = trendText(g.trend);
@@ -695,7 +676,7 @@ function renderDays(){
     var cls = x.units >= 0 ? 'pos' : 'neg', ccls = x.cum >= 0 ? 'pos' : 'neg';
     el('dkpis').innerHTML = kpi(x.won, '✅ Ganados', 'pos') + kpi(x.lost, '❌ Perdidos', 'neg') +
       (x.push ? kpi(x.push, '↔️ Devueltos') : '') + kpi(p100(x.hit), '% de acierto') +
-      kpi(money(x.units), 'Ese día, apostando 50 a cada uno', x.n ? cls : '') +
+      kpi(money(x.units), 'Ese día, apostando ' + stakeTxt() + ' a cada uno', x.n ? cls : '') +
       kpi(money(x.cum), 'Acumulado desde el 22 oct hasta ese día', ccls) +
       (x.pending ? kpi(x.pending, '⏳ Faltan (en juego o por empezar)') : '') +
       (x.provisional ? kpi(x.provisional, 'Por confirmar (se cobran en la noche)') : '');
@@ -758,15 +739,44 @@ function renderDays(){
          '<td>' + _units(d.cum) + '</td></tr>';
   }
   el('dlist').innerHTML = h || '<tr><td colspan="5" class="muted">Todavía no hay ' + DY_NAMES[_dyGroup] + ' terminados.</td></tr>';
+  renderStakes(g, x);
+}
+// lo más que se llegó a ir perdiendo desde el punto más alto del acumulado (1u)
+function maxDrop(days){
+  var peak = 0, worst = 0;
+  for (var i = 0; i < days.length; i++) {
+    if (days[i].cum > peak) peak = days[i].cum;
+    if (peak - days[i].cum > worst) worst = peak - days[i].cum;
+  }
+  return worst;
+}
+// v2.20.0: lo mismo apostando 50, 100, 250, 500 o 1,000 a cada uno (toca una fila para ver todo así)
+function renderStakes(g, x){
+  var t = g.trend, dd = maxDrop(g.days), h = '', i;
+  var money1 = function(u, s){ return u === null || u === undefined ? '<span class="muted">—</span>' :
+                                 '<span class="' + (u >= 0 ? 'pos' : 'neg') + '">' + signed(u * s) + '</span>'; };
+  el('xshead').innerHTML = '<tr><th>A cada uno</th><th>Desde el 22 oct</th><th>Últimos 7 días</th><th>' + esc(dayName(_dyDay)) + '</th>' +
+    '<th class="hide-sm">Mejor día</th><th class="hide-sm">Peor día</th>' +
+    '<th title="Lo más que se llegó a ir perdiendo desde el punto más alto del acumulado">Peor bajada</th></tr>';
+  for (i = 0; i < STAKES.length; i++) {
+    var s = STAKES[i];
+    h += '<tr class="' + (s === STAKE ? 'on' : '') + '" onclick="setStake(' + s + ')" style="cursor:pointer" title="Ver toda la página apostando ' + stakeTxt(s) + '">' +
+         '<td>💵 ' + stakeTxt(s) + '</td><td>' + money1(g.total.units, s) + '</td>' +
+         '<td>' + money1(t.last.days ? t.last.units : null, s) + '</td><td>' + money1(x && x.n ? x.units : null, s) + '</td>' +
+         '<td class="hide-sm">' + money1(t.best ? t.best.units : null, s) + '</td><td class="hide-sm">' + money1(t.worst ? t.worst.units : null, s) + '</td>' +
+         '<td>' + (dd ? '<span class="neg">' + signed(-dd * s) + '</span>' : '0') + '</td></tr>';
+  }
+  el('xsbody').innerHTML = h;
+  var n = g.total.n, what = _dyGroup === 'parlays' ? 'parlays' : 'apuestas';
+  el('xsnote').innerHTML = n ? 'Desde el 22 oct se cobraron <b>' + n + '</b> ' + what + ': apostando ' + stakeTxt() + ' a cada uno se jugaron <b>' +
+    stakeTxt(n * STAKE) + '</b> en total y quedan ' + _units(g.total.units) + '. "Peor bajada": lo que había que aguantar sin dejar de apostar, ' +
+    'desde el mejor momento hasta el peor que vino después.' : '';
 }
 function loadDays(fresh){
   getJSON('/api/board/days' + (fresh ? '?fresh=1' : ''), function(d){ _dy = d; renderDays(); },
     function(msg){ el('ditems').innerHTML = '<tr><td class="muted">' + esc(msg) + '</td></tr>'; });
 }
 (function(){
-  var pills = el('dgroups').getElementsByTagName('span');
-  for (var i = 0; i < pills.length; i++) if (pills[i].getAttribute('data-g'))
-    pills[i].onclick = function(){ _dyGroup = this.getAttribute('data-g'); _storeSet('dgroup', _dyGroup); renderDays(); };
   var rp = el('dranges').getElementsByTagName('span');
   for (var j = 0; j < rp.length; j++)
     rp[j].onclick = function(){ _dyRange = this.getAttribute('data-r'); _storeSet('drange', _dyRange); renderDays(); };
@@ -798,7 +808,7 @@ function lgCols(today){
   var c = [['name', 'Liga', ''], ['n', 'Partidos', 'sc'], ['won', '✅<span class="hide-sm"> Ganados</span>', 'sc'],
            ['lost', '❌<span class="hide-sm"> Perdidos</span>', 'sc']];
   if (today) c.push(['pending', '⏳<span class="hide-sm"> Faltan</span>', 'sc']);
-  c.push(['hit', 'Ganados de cada 100', 'hide-sm'], ['units', 'Apostando 50 a cada uno', 'sc']);
+  c.push(['hit', 'Ganados de cada 100', 'hide-sm'], ['units', 'Apostando ' + stakeTxt() + ' a cada uno', 'sc']);
   return c;
 }
 function lgIcon(r){
@@ -861,19 +871,17 @@ function renderLeagues(){
   var g = _lg.periods[_lgPeriod][_lgGroup], t = g.total;
   var pills = el('lperiods').getElementsByTagName('span');
   for (i = 0; i < pills.length; i++) pills[i].className = 'pill' + (pills[i].getAttribute('data-p') === _lgPeriod ? ' on' : '');
-  pills = el('lgroups').getElementsByTagName('span');
-  for (i = 0; i < pills.length; i++) pills[i].className = 'pill' + (pills[i].getAttribute('data-g') === _lgGroup ? ' on' : '');
   el('lnote').innerHTML = (today
     ? 'Los partidos de hoy, <b>' + esc(longDay(_lg.today)) + '</b>. Los que ya terminaron cuentan aunque se cobren en la noche ' +
       '(córners y tarjetas, en 1 o 2 días): salen "por confirmar".'
     : 'Desde el 22 oct (cuando se corrigió el programa), solo partidos ya terminados y cobrados.') +
-    ' La ganancia es apostando 50 a cada pick al momio de PlayDoit. Toca una liga para ver sus partidos; toca un título para ordenar.';
+    ' La ganancia es apostando ' + stakeTxt() + ' a cada pick al momio de PlayDoit. Toca una liga para ver sus partidos; toca un título para ordenar.';
   el('lkpis').innerHTML = kpi(t.n, today ? (t.n === 1 ? 'Partido hoy' : 'Partidos hoy') : (t.n === 1 ? 'Partido terminado' : 'Partidos terminados')) +
     kpi(t.won, '✅ Ganados', 'pos') + kpi(t.lost, '❌ Perdidos', 'neg') +
     (t.push ? kpi(t.push, '↔️ Anulados') : '') +
     (today ? kpi(t.pending, '⏳ Faltan: en juego o por empezar') : '') +
     kpi(t.hit === null ? '—' : Math.round(t.hit * 100), 'Ganados de cada 100') +
-    kpi(money(t.units), 'Apostando 50 a cada uno', t.units >= 0 ? 'pos' : 'neg') +
+    kpi(money(t.units), 'Apostando ' + stakeTxt() + ' a cada uno', t.units >= 0 ? 'pos' : 'neg') +
     kpi(g.leagues.length, g.leagues.length === 1 ? 'Liga' : 'Ligas');
   for (i = 0; i < cols.length; i++)
     h += '<th data-s="' + cols[i][0] + '" class="' + cols[i][2] + (cols[i][0] === _lgSort ? ' on' : '') + '">' + cols[i][1] + '</th>';
@@ -904,9 +912,29 @@ function loadLeagues(fresh){
   var i, pills = el('lperiods').getElementsByTagName('span');
   for (i = 0; i < pills.length; i++)
     pills[i].onclick = function(){ _lgPeriod = this.getAttribute('data-p'); _storeSet('lperiod', _lgPeriod); renderLeagues(); };
-  pills = el('lgroups').getElementsByTagName('span');
-  for (i = 0; i < pills.length; i++)
-    pills[i].onclick = function(){ _lgGroup = this.getAttribute('data-g'); _storeSet('lgroup', _lgGroup); renderLeagues(); };
+})();
+
+// ── Resultados (v2.20.0): un solo selector para Por día, Por liga y por tipo de apuesta ──
+var _rsel = _storeGet('rsel', 'rule');
+if (['rule', 'picks', 'parlays'].indexOf(_rsel) < 0) _rsel = 'rule';
+function applySel(){
+  _dyGroup = _rsel;
+  if (_rsel !== 'parlays') { _resGroup = _rsel; _lgGroup = _rsel; }
+  var pills = el('rsel').getElementsByTagName('span');
+  for (var i = 0; i < pills.length; i++) if (pills[i].getAttribute('data-g'))
+    pills[i].className = 'pill' + (pills[i].getAttribute('data-g') === _rsel ? ' on' : '');
+  el('rpicksonly').style.display = _rsel === 'parlays' ? 'none' : '';
+  el('rparlaynote').style.display = _rsel === 'parlays' ? '' : 'none';
+}
+(function(){
+  var pills = el('rsel').getElementsByTagName('span');
+  for (var i = 0; i < pills.length; i++) if (pills[i].getAttribute('data-g'))
+    pills[i].onclick = function(){ _rsel = this.getAttribute('data-g'); _storeSet('rsel', _rsel); applySel();
+                                   renderDays(); renderResults(); renderLeagues(); };
+  applySel();
+  var more = el('rmore');                       // "Más gráficas": se dibujan al abrirlas
+  if (more && more.addEventListener)
+    more.addEventListener('toggle', function(){ _chartsOpen = more.open; if (more.open) loadCharts(); });
 })();
 
 // ── Parlay (v2.6.0, 3-nov-26; con bono desde v2.9.0, 6-nov-26) ──
@@ -1029,7 +1057,7 @@ function renderParlay(){
     '(ni ' + r.slot_min + ' a la misma hora), y el fin de semana no hay 3. Se revisa cada 30 min; Telegram manda el parlay en la última revisión antes de su primer partido.</div>';
   var t = _px.record.all, td = _px.record.dia, th = _px.record.horario, tf = _px.record.finde || {n: 0};
   el('xkpis').innerHTML = kpi(t.n, 'Parlays terminados') + kpi(t.won, '✅ Ganados', 'pos') + kpi(t.lost, '❌ Perdidos', 'neg') +
-    kpi(money(t.units), 'Apostando 50 a cada parlay (con el bono)', t.units >= 0 ? 'pos' : 'neg') +
+    kpi(money(t.units), 'Apostando ' + stakeTxt() + ' a cada parlay (con el bono)', t.units >= 0 ? 'pos' : 'neg') +
     kpi(t.legs ? t.legs_won + ' / ' + t.legs : '—', 'Partidos de los parlays que salieron (' + p100(t.legs_hit) + ')') +
     kpi(t.pa, '⚡ Cobrados por ir 2 goles arriba') +
     kpi(td.n ? money(td.units) + ' en ' + td.n : '—', 'Del día') + kpi(th.n ? money(th.units) + ' en ' + th.n : '—', 'De un horario') +
@@ -1053,7 +1081,7 @@ function renderOther(){
   el('mkpis').innerHTML = kpi(o.n, 'Comparados (ya terminaron los dos)') +
     kpi(o.n ? o.won + ' de ' + o.n : '—', '✅ Ganados con otros mercados') +
     kpi(b.n ? b.won + ' de ' + b.n : '—', '✅ Los mismos con el ganador') +
-    kpi(o.n ? money(o.units) : '—', 'Con otros mercados, apostando 50 a cada uno', o.units >= 0 ? 'pos' : 'neg') +
+    kpi(o.n ? money(o.units) : '—', 'Con otros mercados, apostando ' + stakeTxt() + ' a cada uno', o.units >= 0 ? 'pos' : 'neg') +
     kpi(b.n ? money(b.units) : '—', 'Los mismos con el ganador (con el bono)', b.units >= 0 ? 'pos' : 'neg') +
     kpi(o.legs ? o.legs_won + ' / ' + o.legs : '—', 'Partidos que salieron con otros mercados (' + p100(o.legs_hit) + ')') +
     kpi(b.legs ? b.legs_won + ' / ' + b.legs : '—', 'Con el ganador (' + p100(b.legs_hit) + ')');
@@ -1081,29 +1109,25 @@ function chart(id, cfg){
   if (_charts[id]) _charts[id].destroy();
   _charts[id] = new Chart(el(id).getContext('2d'), cfg);
 }
+var _teamsAsked = false;
 function renderTeams(){
-  var lg = el('tleague').value, q = el('tsearch').value.toLowerCase(), h = '';
-  for (var i = 0; i < _teams.length; i++) {
+  var box = el('teamlist'), q = el('pteam').value.toLowerCase(), lg = el('pleague').value, h = '', n = 0;
+  if (q.length < 3) { box.innerHTML = ''; return; }
+  if (!_teams.length) { if (!_teamsAsked) { _teamsAsked = true; loadTeams(); } return; }
+  for (var i = 0; i < _teams.length && n < 12; i++) {
     var t = _teams[i];
     if (lg && t.league !== lg) continue;
-    if (q && t.name.toLowerCase().indexOf(q) < 0) continue;
+    if (t.name.toLowerCase().indexOf(q) < 0) continue;
     h += '<span class="pill" onclick="loadTeam(_teams[' + i + '].key)">' + esc(t.name) + '</span>';
+    n++;
   }
-  el('teamlist').innerHTML = h || '<span class="muted">Sin equipos.</span>';
+  box.innerHTML = h ? '<span class="small muted">Ver la historia de:</span> ' + h : '';
 }
 function loadTeams(){
-  getJSON('/api/board/teams', function(d){
-    _teams = d.teams;
-    var lg = {}, list = [];
-    for (var i = 0; i < _teams.length; i++) if (!lg[_teams[i].league]) { lg[_teams[i].league] = 1; list.push(_teams[i].league); }
-    fillSelect('tleague', list.sort());
-    renderTeams();
-    var last = _storeGet('team', '');
-    if (last) loadTeam(last);
-  }, function(msg){ el('teamlist').innerHTML = '<span class="muted">' + esc(msg) + '</span>'; });
+  getJSON('/api/board/teams', function(d){ _teams = d.teams || []; renderTeams(); },
+    function(msg){ el('teamlist').innerHTML = '<span class="muted">' + esc(msg) + '</span>'; });
 }
-el('tleague').onchange = renderTeams;
-el('tsearch').onkeyup = renderTeams;
+function closeTeam(){ el('teamview').innerHTML = ''; }
 function loadTeam(key){
   _storeSet('team', key);
   el('teamview').innerHTML = '<div class="muted">Cargando…</div>';
@@ -1112,7 +1136,8 @@ function loadTeam(key){
       '<span class="chip"><b class="pos">' + r.w + '</b> G · <b>' + r.d + '</b> E · <b class="neg">' + r.l + '</b> P</span>' +
       (a.gf !== null && a.gf !== undefined ? '<span class="chip" title="Goles a favor - en contra por partido">⚽ ' + a.gf + ' - ' + a.ga + '</span>' : '') +
       (a.cf ? '<span class="chip" title="Córners a favor - en contra por partido">⛳ ' + a.cf + ' - ' + a.ca + '</span>' : '') +
-      (a.cards ? '<span class="chip" title="Tarjetas por partido (roja = 1)">🟨 ' + a.cards + '</span>' : '') + '</div>';
+      (a.cards ? '<span class="chip" title="Tarjetas por partido (roja = 1)">🟨 ' + a.cards + '</span>' : '') +
+      '<span class="pill" style="margin-left:auto" onclick="closeTeam()">✕ Cerrar</span></div>';
     h += '<div class="grid2"><div class="cb"><h3>Goles por partido</h3><canvas id="tgoals"></canvas></div>' +
          '<div class="cb"><h3>Córners por partido</h3><canvas id="tcorners"></canvas></div></div>';
     if (d.upcoming.length) {
@@ -1152,43 +1177,37 @@ function loadTeam(key){
 }
 
 // ── Gráficas ──
+var _chartsData = null, _chartsOpen = false;
 function loadCharts(fresh){
-  getJSON('/api/board/charts' + (fresh ? '?fresh=1' : ''), function(d){
-    var axes = { xAxes: [{ ticks: { maxTicksLimit: 8, fontColor: '#94a3b8' } }], yAxes: [{ ticks: { fontColor: '#94a3b8' } }] };
-    var nolegend = { display: false }, legend = { labels: { fontColor: '#94a3b8', boxWidth: 12 } };
-    var pkl = [];
-    for (var c = 0; c < d.picks.dates.length; c++) pkl.push(shortDate(d.picks.dates[c]));
-    d.picks.dates = pkl;
-    var wl = [], wm = [], wp = [];
-    for (var i = 0; i < d.accuracy.length; i++) { wl.push(shortDate(d.accuracy[i].week)); wm.push(Math.round(d.accuracy[i].model * 100)); wp.push(Math.round(d.accuracy[i].pin * 100)); }
-    chart('cacc', { type: 'line', data: { labels: wl, datasets: [
-      { label: '🤖 Programa', data: wm, borderColor: '#60a5fa', fill: false }, { label: '🏦 Pinnacle', data: wp, borderColor: '#94a3b8', fill: false }] },
-      options: { legend: legend, scales: { xAxes: axes.xAxes, yAxes: [{ ticks: { fontColor: '#94a3b8', callback: function(v){ return v + '%'; } } }] } } });
-    var fl = [], fw = [], fu = [], fc = [];
-    for (var f in d.families) {
-      var x = d.families[f];
-      fl.push(famIcon(f) + ' ' + f + ' (' + x.won + '/' + x.n + ')');
-      fu.push(Math.round(x.profit * STAKE)); fc.push(x.profit >= 0 ? '#22c55e' : '#ef4444');
-      fw.push(x.n ? Math.round(x.won / x.n * 100) : 0);
-    }
-    chart('cfam', { type: 'horizontalBar', data: { labels: fl, datasets: [{ label: 'Apostando 50 a cada uno', data: fu, backgroundColor: fc }] },
-      options: { legend: nolegend, scales: { xAxes: [{ ticks: { fontColor: '#94a3b8' } }], yAxes: [{ ticks: { fontColor: '#94a3b8' } }] },
-                 tooltips: { callbacks: { afterLabel: function(c){ return 'Acierto: ' + fw[c.index] + '%'; } } } } });
-    chart('cpicks', { type: 'line', data: { labels: d.picks.dates, datasets: [
-      { label: '↺ Antes del 22 oct (versión con error)', data: staked(d.picks.old), borderColor: '#94a3b8', pointRadius: 0, fill: false, spanGaps: false },
-      { label: 'Todos los picks', data: staked(d.picks.fixed), borderColor: '#22c55e', fill: false, spanGaps: false },
-      { label: '🎯 Recomendados', data: staked(d.picks.rule), borderColor: '#eab308', fill: false, spanGaps: false }] },
-      options: { legend: legend, scales: axes } });
-    var pl = [], pv = [], pc = [];
-    for (var j = 0; j < d.proposals.length; j++) {
-      var w = d.proposals[j];
-      pl.push(shortDate(w.week) + (w.old_model ? ' *' : ''));
-      pv.push(Math.round(w.profit_1u * STAKE));
-      pc.push(w.old_model ? (w.profit_1u >= 0 ? 'rgba(34,197,94,.35)' : 'rgba(239,68,68,.35)') : (w.profit_1u >= 0 ? '#22c55e' : '#ef4444'));
-    }
-    chart('cprops', { type: 'bar', data: { labels: pl, datasets: [{ data: pv, backgroundColor: pc }] },
-      options: { legend: nolegend, scales: axes, tooltips: { callbacks: { footer: function(it){ return d.proposals[it[0].index].old_model ? 'Versión del programa con error (antes del 22 oct)' : ''; } } } } });
-  }, function(msg){ err('Gráficas: ' + msg); });
+  getJSON('/api/board/charts' + (fresh ? '?fresh=1' : ''), function(d){ _chartsData = d; renderCharts(); },
+    function(msg){ err('Gráficas: ' + msg); });
+}
+function renderCharts(){
+  var d = _chartsData;
+  if (!d) return;
+  var axes = { xAxes: [{ ticks: { maxTicksLimit: 8, fontColor: '#94a3b8' } }], yAxes: [{ ticks: { fontColor: '#94a3b8', callback: function(v){ return signed(v); } } }] };
+  var nolegend = { display: false }, legend = { labels: { fontColor: '#94a3b8', boxWidth: 12 } };
+  var pkl = [];
+  for (var c = 0; c < d.picks.dates.length; c++) pkl.push(shortDate(d.picks.dates[c]));
+  var wl = [], wm = [], wp = [];
+  for (var i = 0; i < d.accuracy.length; i++) { wl.push(shortDate(d.accuracy[i].week)); wm.push(Math.round(d.accuracy[i].model * 100)); wp.push(Math.round(d.accuracy[i].pin * 100)); }
+  chart('cacc', { type: 'line', data: { labels: wl, datasets: [
+    { label: '🤖 Programa', data: wm, borderColor: '#60a5fa', fill: false }, { label: '🏦 Pinnacle', data: wp, borderColor: '#94a3b8', fill: false }] },
+    options: { legend: legend, scales: { xAxes: axes.xAxes, yAxes: [{ ticks: { fontColor: '#94a3b8', callback: function(v){ return v + '%'; } } }] } } });
+  chart('cpicks', { type: 'line', data: { labels: pkl, datasets: [
+    { label: '↺ Antes del 22 oct (versión con error)', data: staked(d.picks.old), borderColor: '#94a3b8', pointRadius: 0, fill: false, spanGaps: false },
+    { label: 'Todos los picks', data: staked(d.picks.fixed), borderColor: '#22c55e', fill: false, spanGaps: false },
+    { label: '🎯 Recomendados', data: staked(d.picks.rule), borderColor: '#eab308', fill: false, spanGaps: false }] },
+    options: { legend: legend, scales: axes } });
+  var pl = [], pv = [], pc = [];
+  for (var j = 0; j < d.proposals.length; j++) {
+    var w = d.proposals[j];
+    pl.push(shortDate(w.week) + (w.old_model ? ' *' : ''));
+    pv.push(Math.round(w.profit_1u * STAKE));
+    pc.push(w.old_model ? (w.profit_1u >= 0 ? 'rgba(34,197,94,.35)' : 'rgba(239,68,68,.35)') : (w.profit_1u >= 0 ? '#22c55e' : '#ef4444'));
+  }
+  chart('cprops', { type: 'bar', data: { labels: pl, datasets: [{ data: pv, backgroundColor: pc }] },
+    options: { legend: nolegend, scales: axes, tooltips: { callbacks: { footer: function(it){ return d.proposals[it[0].index].old_model ? 'Versión del programa con error (antes del 22 oct)' : ''; } } } } });
 }
 
 // ── Encabezado ──
@@ -1200,13 +1219,45 @@ function loadHeader(){
     // 11-nov-26: en modo ahorro o esencial del plan gratis de Neon, cada 15 min
     _saving = d.budget_level === 'ahorro' || d.budget_level === 'esencial';
     AUTO_MS = (_saving ? 15 : 5) * 60000;
-    var c = el('chiptarget');
+    _hdr = d;
+    renderHeader();
+  }, function(){});
+}
+var _hdr = null;
+function renderHeader(){
+    var d = _hdr, c = el('chiptarget');
     c.innerHTML = d.n ? '🎯 Desde el 22 oct: <b>' + d.won + '</b> de ' + d.n + ' ganados · <b class="' +
       (d.units >= 0 ? 'pos' : 'neg') + '">' + money(d.units) + '</b>' : '🎯 Desde el 22 oct: todavía ninguno terminado';
     c.title = 'Los 🎯 recomendados ya cobrados desde el 22 oct (cuando se corrigió el programa): cuántos se ganaron ' +
-      'y lo que van dejando apostando 50 a cada uno al momio de PlayDoit. Lo mismo que el resumen de la noche en Telegram.';
-  }, function(){});
+      'y lo que van dejando apostando ' + stakeTxt() + ' a cada uno al momio de PlayDoit. El resumen de la noche en Telegram lo dice apostando 50.';
 }
+
+// ── Cuánto se apuesta (v2.20.0): toda la página con la misma cantidad en cada uno ──
+function paintStake(){
+  var x = document.querySelectorAll ? document.querySelectorAll('.stk') : [], i;
+  for (i = 0; i < x.length; i++) x[i].textContent = stakeTxt();
+  var sp = el('stakes') ? el('stakes').getElementsByTagName('span') : [];
+  for (i = 0; i < sp.length; i++) sp[i].className = 'sp' + (+sp[i].getAttribute('data-s') === STAKE ? ' on' : '');
+}
+function setStake(v){
+  if (STAKES.indexOf(+v) < 0) return;
+  STAKE = +v;
+  _storeSet('stake', String(STAKE));
+  paintStake();
+  if (_hdr) renderHeader();
+  if (_pastSum) { renderPastKpis(); renderPast(); }
+  if (_dy) renderDays();
+  if (_res) renderResults();
+  if (_lg) renderLeagues();
+  if (_px) renderParlay();
+  if (_pm) renderOther();
+  if (_chartsData && _chartsOpen) renderCharts();
+}
+(function(){
+  var sp = el('stakes') ? el('stakes').getElementsByTagName('span') : [];
+  for (var i = 0; i < sp.length; i++) sp[i].onclick = function(){ setStake(this.getAttribute('data-s')); };
+  paintStake();
+})();
 
 // ── Arranque ──
 if (window.Chart && Chart.defaults && Chart.defaults.global) {

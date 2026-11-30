@@ -103,7 +103,7 @@ def test_parlays_by_their_day_with_name_and_bonus_odds():
     g = _board()["groups"]["parlays"]
     days = {x["date"]: x for x in g["days"]}
     sat = days["2026-11-28"]
-    assert (sat["won"], sat["lost"], sat["units"]) == (1, 1, 0.18)
+    assert (sat["won"], sat["lost"], sat["units"]) == (1, 1, 0.1751)          # 4 decimales (v2.20.0)
     names = [i["match"] for i in sat["items"]]
     assert "Parlay de 3 del fin de semana" in names and "Parlay de 3 del fin de semana #3" in names
     assert {i["odds"] for i in sat["items"]} == {"+190", "+217"}
@@ -140,11 +140,12 @@ def test_the_days_endpoint_and_tab(dash):
     for g in r["groups"].values():
         assert set(g) == {"days", "trend", "weeks", "total"}
     html = c.get("/").get_data(as_text=True)
-    for el_id in ('data-tab="dias"', 'id="tab-dias"', 'id="dgroups"', 'id="dtrend"', 'id="dchips"', 'id="dkpis"',
-                  'id="ditems"', 'id="dranges"', 'id="cdays"', 'id="cweeks"', 'id="dlist"'):
+    # v2.20.0: dentro de Resultados, con el selector de arriba
+    for el_id in ('data-tab="resultados"', 'id="tab-resultados"', 'id="rsel"', 'id="dtrend"', 'id="dchips"', 'id="dkpis"',
+                  'id="ditems"', 'id="dranges"', 'id="cdays"', 'id="cweeks"', 'id="dlist"', 'id="xsbody"'):
         assert el_id in html
     js = (Path(dash.__file__).parent / "ui_es5.js").read_text(encoding="utf-8")
-    assert "'dias'" in js and "loadDays(true)" in js and "'/api/board/days'" in js
+    assert "dias: 'resultados'" in js and "loadDays(true)" in js and "'/api/board/days'" in js
     assert "'Ayer'" in js and 'type="date"' in js                # ayer y cualquier día
     assert "=>" not in js                                        # el JS sigue siendo ES5
 
