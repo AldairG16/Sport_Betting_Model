@@ -83,19 +83,19 @@ def test_the_price_of_the_65_to_70_favourite_is_watched_without_deciding_anythin
     plain = _favs(100, 0.67, 70) + _favs(50, 0.67, 33) + _favs(100, 0.75, 76) + _favs(10, 0.67, 7)
     paid = [{**r, "odds": 1.45, "pays": True} for r in _favs(100, 0.67, 70)]       # llegaba al mínimo
     short = [{**r, "odds": 1.36, "pays": False} for r in _favs(50, 0.67, 33)]      # no llegaba
-    close = [{**r, "odds": 1.41, "pays": True, "close": True} for r in _favs(20, 0.67, 15)]   # le faltaba menos de 1%
+    close = [{**r, "odds": 1.42, "pays": True, "close": True} for r in _favs(20, 0.67, 15)]   # le faltaba menos de 1%
     strong = [{**r, "odds": 1.25, "pays": False} for r in _favs(100, 0.75, 76)]    # 70+: no entra a esta cuenta
     st = F.evaluate(paid + short + close + strong + _favs(10, 0.67, 7), PA, NOW)   # sin pick guardado: tampoco
     money = lambda s: {k: s[k] for k in ("n", "won", "per_100", "profit_50")}
     assert money(st["price"]["pays"]) == {"n": 100, "won": 70, "per_100": 1.5, "profit_50": 75}
     assert money(st["price"]["short"]) == {"n": 50, "won": 33, "per_100": -10.2, "profit_50": -256}
-    assert money(st["price"]["close"]) == {"n": 20, "won": 15, "per_100": 5.7, "profit_50": 57}
+    assert money(st["price"]["close"]) == {"n": 20, "won": 15, "per_100": 6.5, "profit_50": 65}
     assert st["price"]["verdict"] == "insuficiente"                               # 50 partidos: todavía no opina
     assert st["verdict"] == F.evaluate(plain + _favs(20, 0.67, 15), PA, NOW)["verdict"]   # medir no cambia el veredicto
     text = F.format_report(st)
     assert ("El precio (favoritos de 65 a 70; el que no llega al mínimo va sin 🎯, y desde el 30-nov le puede faltar "
             "hasta 1%): cuando el momio estimado de PlayDoit llegaba al mínimo, 100 partidos: +75 pesos apostando 50 a "
-            "cada uno; cuando le faltaba menos de 1% (🎯 desde el 30-nov), 20 partidos: +57 pesos; cuando le faltaba "
+            "cada uno; cuando le faltaba menos de 1% (🎯 desde el 30-nov), 20 partidos: +65 pesos; cuando le faltaba "
             "más, 50 partidos: −256 pesos (en el historial, a los que les faltaba menos de 1% les fue como a los que "
             "llegaban, +2.6 por cada 100; los que se quedaban más lejos perdían 13.6)") in text
     assert "ROI" not in text and "La regla del precio" not in text                # sin veredicto no hay renglón
