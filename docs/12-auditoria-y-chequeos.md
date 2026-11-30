@@ -45,6 +45,7 @@ Además, cada corrida avisa sus **errores tolerados** (los que no la tumbaron) y
 | 22 | El medidor de la base guardó algo en 24 h; modo esencial |
 | 23 | El respaldo semanal en la PC tiene menos de 10 días |
 | 24 | Un parlay ya fijo con un partido de su primera hora sin alineación esperó por ella (v2.18.0, 28-nov-26: el de 3 y el de 9 se fijaron a las 7:31 sin la del Bayern y perdieron solo por él) |
+| 25 | Ningún partido sale en dos parlays con bono desde el 1-dic-26 (v2.21.0: West Ham y Hammarby iban en el de 3, el de 6 y el de 9 y tumbaron los tres) |
 | 5 (ampliado el 13-nov) | También vigila `big_names` (los grandes de nombre y cómo vienen, que se refrescan a diario): con 9 días sin refrescarse, avisa |
 | 5 (ampliado el 11-nov) | Lo aprendido por el weekly incluye la vigilancia de los supuestos del 🎯 (`favourite_watch`): si deja de correr 9 días, avisa |
 

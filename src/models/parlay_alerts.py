@@ -138,8 +138,8 @@ def alert_text(legs: list, tz, changed: bool = False, late: bool = False) -> str
              "El momio de PlayDoit es estimado; el bono se suma a la ganancia (3 partidos +5%, 4 +7.5%, 5 +10%, "
              "6 +15%, 9 +35%)"]
     if kind in PL.LADDER:
-        notes.append("Es de la escalera del fin de semana: los de 3, el de 6 y el de 9 se apuestan aparte, "
-                     "cada uno con lo mismo")
+        notes.append("Es del fin de semana: los de 3 y el de 9 se apuestan aparte, cada uno con lo mismo, "
+                     "y cada partido va en uno solo")
     if late:
         notes.insert(0, "Faltan alineaciones del primer horario y ya casi se fija: revísalas antes de apostar")
     parts.append("<i>" + "\n".join(notes) + "</i>")

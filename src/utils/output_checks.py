@@ -1359,6 +1359,20 @@ def run_output_checks(engine=None, normalize=None, days: int = 3) -> list:
         if "does not exist" not in str(e):
             problems.append(f"Parlay y alineaciones: no se pudo revisar ({type(e).__name__})")
 
+    # 25) cada partido en un solo parlay con bono (v2.21.0, 30-nov-26, el dueño K2): West
+    #     Ham el 21-nov y Hammarby el 28-nov iban en el de 3, el de 6 y el de 9, y tumbaron los tres
+    try:
+        from src.models.program_parlays import shared_legs
+        rows25 = q("""SELECT day, slot, kind, seq, match, match_date FROM program_parlays
+                      WHERE rule = 'bono' AND slot >= NOW() - make_interval(days => :d)""", d=days).to_dict("records")
+        bad = shared_legs(rows25)
+        seen.append(f"cada partido en un solo parlay ({len(rows25)} piernas)")
+        if bad:
+            problems.append(f"Un partido en dos parlays con bono: {len(bad)} ({'; '.join(bad[:3])})")
+    except Exception as e:
+        if "does not exist" not in str(e):
+            problems.append(f"Partidos repetidos entre parlays: no se pudo revisar ({type(e).__name__})")
+
     for p in problems:
         log.error(f"❌ Chequeo de salidas — {p}")
     if not problems:

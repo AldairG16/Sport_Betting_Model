@@ -997,7 +997,7 @@ function pxBlock(d, other){
   var p = d.parlay, h = '<div class="small" style="margin:6px 0 4px"><b>' + pxName(d) + '</b> · ' + p.k + ' partidos' +
     (other ? ' <span class="muted">(con otros mercados: solo para medir)</span>' :
      (d.kind === 'horario' ? ' <span class="muted">(empiezan a la misma hora: se arma ya con todas las alineaciones)</span>' : '') +
-     (PX_LADDER[d.kind] ? ' <span class="muted">(escalera del fin de semana: cada parlay se apuesta aparte)</span>' : '')) + '</div>';
+     (PX_LADDER[d.kind] ? ' <span class="muted">(del fin de semana: cada parlay se apuesta aparte)</span>' : '')) + '</div>';
   h += '<div class="tbl" style="margin-bottom:8px"><table><thead><tr><th>Hora</th><th>Partido</th><th>Apuesta</th><th>Momio</th>' +
        (other ? '<th class="hide-sm" title="De cada 100 partidos así, cuántas veces sale según las casas, sin su margen">Sale</th>' :
         '<th class="hide-sm" title="De cada 100 partidos así, cuántos gana este equipo según Pinnacle">Gana</th>') + '<th></th></tr></thead><tbody>';
@@ -1041,12 +1041,12 @@ function renderParlay(){
     '(si el equipo va 2 goles arriba, PlayDoit la paga como ganada aunque luego le empaten). ' +
     'PlayDoit suma un bono a la ganancia: 3 partidos +5%, 4 +7.5%, 5 +10%, 6 +15%, 9 +35%. ' +
     '<b>De lunes a viernes:</b> el parlay del día, de ' + r.day_min + ' a ' + r.max_legs + ' partidos, y el de un horario, ' + r.slot_min +
-    ' o más que empiezan a la misma hora, ya con las alineaciones. Ligas: ' + esc(r.leagues.join(', ')) + '. ' +
-    (r.ladder ? '<b>Sábado y domingo, la escalera del fin de semana:</b> todos los parlays de 3 que quepan (en orden de hora), ' +
-      'uno de 6 con los 6 más fuertes y uno de 9 con los 9 más fuertes cuando alcanza, juntando los dos días. ' +
+    ' o más que empiezan a la misma hora y no van en el del día, ya con las alineaciones. Ligas: ' + esc(r.leagues.join(', ')) + '. ' +
+    (r.ladder ? '<b>Sábado y domingo:</b> uno de ' + r.big + ' con los ' + r.big + ' más fuertes de los dos días (cuando alcanza) ' +
+      'y los demás en parlays de 3, en orden de hora. ' +
       'Entran también los muy favoritos (' + Math.round(r.wide_fav * 100) + ' de cada 100 o más) de ' + esc(r.wide_leagues.join(', ')) +
       ', y no entra un partido que empieza antes de las ' + r.ladder_from_hour + ':00 de México (habría que apostar de madrugada). ' +
-      'Cada parlay se apuesta aparte.' : '');
+      'Cada parlay se apuesta aparte, y cada partido va en uno solo: si un equipo pierde, tumba un parlay, no varios.' : '');
   var next = [], lastDay = '';
   for (i = _px.parlays.length - 1; i >= 0; i--) if (_px.parlays[i].day >= today) next.push(_px.parlays[i]);   // del más próximo
   for (i = 0; i < next.length; i++) {

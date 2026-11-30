@@ -988,6 +988,7 @@ def api_board_parlay():
                               "leagues": [league_name(x) for x in _pl.LEAGUES],
                               # la escalera del fin de semana (v2.15.0)
                               "ladder": sorted(_pl.LADDER.values()), "ladder_from_hour": _pl.LADDER_FROM_HOUR,
+                              "big": _pl.LADDER[_pl.BIG],       # v2.21.0: el de 9; los demás, de 3
                               "wide_fav": _pp.WIDE_FAV,
                               "wide_leagues": [league_name(x) for x in _pl.LADDER_LEAGUES
                                                if x not in _pl.LEAGUES]}})
