@@ -31,6 +31,10 @@ TEAM_ALIASES = {
     # 6-nov-26: Preston vs "sheffield utd" entró junto a Preston vs Sheffield United (3-nov)
     "sheffield utd": "sheffield united",
     "sheff utd": "sheffield united",
+    # 30-nov-26 (auditoría): vuelve a Primera para la promoción con Örgryte (3-dic); su historia
+    # (122 partidos hasta 2023) está como "varberg"
+    "varbergs bois": "varberg",
+    "varbergs bois fc": "varberg",
     # nombres de FotMob (xG de respaldo, 6-nov-26)
     "deportivo a coruna": "la coruna",
     "deportivo alaves": "alaves",

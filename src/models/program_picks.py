@@ -950,23 +950,65 @@ def frozen_by_espn(kicks: list, now, normalize=None) -> set:
             if _utc(k["espn_kickoff"]) <= lock < _utc(k["kickoff"])}
 
 
+# 30-nov-26: The Odds API tuvo Instituto vs River Plate el 29-nov a las 15:00 UTC y se
+# jugó a las 01:00 (0-1): el pick se rehizo a las 14:32, con el partido ya terminado.
+# espn_kickoffs empareja a ±6 h y no lo vio; el final de ESPN (live_scores) sí lo tenía.
+PLAYED_WINDOW_H = 36
+
+
+def played_by_espn(live: list, fixtures: list, normalize=None) -> set:
+    """Función pura: match_key de los partidos del sistema que según ESPN ya se
+    están jugando o ya se jugaron, antes de su hora en el sistema y hasta
+    PLAYED_WINDOW_H antes (live: filas de live_scores con home, away, kickoff,
+    status; fixtures: home, away, match_date de upcoming_matches). Un pospuesto
+    no cuenta: se juega otro día."""
+    seen = {}
+    for r in live or []:
+        if r.get("status") not in ("live", "final") or r.get("kickoff") is None:
+            continue
+        seen.setdefault(match_key(r["home"], r["away"], normalize), []).append(_utc(r["kickoff"]))
+    out = set()
+    for f in fixtures or []:
+        key, kick = match_key(f["home"], f["away"], normalize), _utc(f["match_date"])
+        if any(pd.Timedelta(0) < kick - s <= pd.Timedelta(hours=PLAYED_WINDOW_H) for s in seen.get(key, [])):
+            out.add(key)
+    return out
+
+
 def started_early(engine, normalize=None, now=None) -> set:
-    """frozen_by_espn con lo que guardó el closing (live_scores.capture_live_scores).
-    Vacío si la tabla todavía no existe o no se pudo leer: entonces manda la
-    hora del sistema, como antes."""
+    """frozen_by_espn con lo que guardó el closing (live_scores.capture_live_scores),
+    y desde el 30-nov-26 también played_by_espn: el que ESPN ya da por jugado
+    aunque The Odds API lo tenga más de 6 h después.
+    Vacío si las tablas todavía no existen o no se pudieron leer: entonces manda
+    la hora del sistema, como antes."""
     now = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz="UTC")
+    out = set()
     try:
         kicks = pd.read_sql(text("""
             SELECT home, away, kickoff, espn_kickoff FROM espn_kickoffs
             WHERE kickoff BETWEEN CAST(:a AS timestamptz) AND CAST(:b AS timestamptz)
         """), engine, params={"a": now.to_pydatetime(), "b": (now + pd.Timedelta(days=1)).to_pydatetime()})
+        if {"home", "away", "kickoff", "espn_kickoff"} <= set(kicks.columns):
+            out |= frozen_by_espn(kicks.to_dict("records"), now, normalize)
     except Exception as e:
         if "does not exist" not in str(e):        # nace con el primer closing de v2.8.0
             log.warning(f"⚠️  Sin la hora de ESPN ({type(e).__name__}): los picks se fijan con la hora del sistema")
-        return set()
-    if not {"home", "away", "kickoff", "espn_kickoff"} <= set(kicks.columns):
-        return set()
-    return frozen_by_espn(kicks.to_dict("records"), now, normalize)
+    try:
+        win = pd.Timedelta(hours=PLAYED_WINDOW_H)
+        live = pd.read_sql(text("""
+            SELECT home, away, kickoff, status FROM live_scores
+            WHERE kickoff BETWEEN CAST(:a AS timestamptz) AND CAST(:b AS timestamptz) AND status IN ('live', 'final')
+        """), engine, params={"a": (now - win).to_pydatetime(), "b": now.to_pydatetime()})
+        if not live.empty:
+            fx = pd.read_sql(text("""
+                SELECT DISTINCT home_team_norm AS home, away_team_norm AS away, match_date FROM upcoming_matches
+                WHERE match_date BETWEEN CAST(:a AS timestamptz) AND CAST(:b AS timestamptz)
+            """), engine, params={"a": now.to_pydatetime(), "b": (now + win).to_pydatetime()})
+            out |= played_by_espn(live.to_dict("records"), fx.to_dict("records"), normalize)
+    except Exception as e:
+        if "does not exist" not in str(e):        # live_scores nace con el primer closing de v2.4.4
+            log.warning(f"⚠️  Sin los marcadores de ESPN ({type(e).__name__}): no se ve si ya se jugó con otra hora")
+    return out
 
 
 def props_scope(mvs: pd.DataFrame, normalize=None) -> tuple:

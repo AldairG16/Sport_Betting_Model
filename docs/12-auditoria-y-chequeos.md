@@ -255,7 +255,9 @@ tolerados":
   hora más temprana entre la del sistema y la de ESPN (`espn_kickoffs` y, desde el 17-nov-26, la
   del final de ESPN en `live_scores`, a ±36 h: Iraklis–Panathinaikos no estaba en la primera).
   Los reconstruidos, los anulados (`stale`) y los que no tienen pick se saltan. Ver [16](16-lecciones-cuotas-y-creditos.md), "La hora de The Odds API puede
-  venir tarde".
+  venir tarde". El 30-nov-26 avisó de Instituto vs River Plate: The Odds API lo tenía 14 h
+  después de jugado; desde entonces `started_early` también mira el final de ESPN
+  (`played_by_espn`) y el pick rehecho se anuló (`stale`, respaldo en la nota del PR).
 
 Al final de cada corrida del pipeline, `pipeline_invariants` revisa los goles esperados en
 el tope (más del 5% de los partidos), los partidos a más de 20 pts de Pinnacle (más del

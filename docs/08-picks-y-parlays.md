@@ -231,6 +231,11 @@ de responder "cómo nos fue con los picks".
     - Desde v2.8.0 también guarda la hora de inicio de ESPN de lo que empieza en las próximas
       6 h, emparejada a ±6 h desde el 17-nov-26 (`espn_kickoffs`): el pick y el parlay quedan fijos a la más temprana ([16](16-lecciones-cuotas-y-creditos.md), "La hora de
       The Odds API puede venir tarde").
+    - Desde el 30-nov-26 (`program_picks.played_by_espn`, dentro de `started_early`) también queda
+      fijo el partido que ESPN ya da en juego o terminado (`live_scores`, 'live' o 'final') hasta
+      `PLAYED_WINDOW_H` (36 h) antes de la hora del sistema: The Odds API tuvo Instituto vs River
+      Plate a las 15:00 UTC del 29-nov, se jugó a las 01:00 (0-1) y el pick se rehizo a las 14:32
+      con el partido terminado, 14 h fuera de los ±6 h de `espn_kickoffs`. Un pospuesto no cuenta.
     - En Anteriores se ve el marcador ("● 67'" en juego, "final" al terminar). Con el final, el
       pick sale ✅ o ❌ con la misma regla de liquidación (`provisional_result` →
       `save_bets.resolve_market`), al momio estimado de PlayDoit.
