@@ -890,6 +890,13 @@ def api_board_leagues():
     if not rows:
         return _no_data("Sin partidos jugados desde septiembre")
     now = pd.Timestamp.now(tz="UTC")
+    return jsonify({"ok": True, **_b.league_board(rows, now=now, upcoming=_today_upcoming(now))})
+
+
+def _today_upcoming(now) -> list:
+    """Los picks de hoy (día de México) que todavía no empiezan: {match, league,
+    type, rule, time}. Los usan "Por liga" y "Por día"."""
+    from dashboard import board as _b
     start = pd.Timestamp(_b._mx_day(now), tz="UTC") + pd.Timedelta(hours=6)     # 00:00 de México
     up = _q("""SELECT match, match_date, league, label, reason FROM program_picks
                WHERE match_date > :n AND match_date < :e AND market IS NOT NULL AND result IS NULL""",
@@ -903,30 +910,38 @@ def api_board_leagues():
         upcoming.append({"match": match_name(p["match"]), "league": league_name(p.get("league")),
                          "type": p.get("label"), "rule": not (p.get("reason") or ""),
                          "time": (when - pd.Timedelta(hours=6)).strftime("%H:%M")})
-    return jsonify({"ok": True, **_b.league_board(rows, now=now, upcoming=upcoming)})
+    return upcoming
 
 
-@app.route("/api/board/parlay")
-def api_board_parlay():
-    """Los parlays con bono (v2.9.0; la pestaña nació en v2.6.0): las piernas
-    las guarda el pipeline (src/models/program_parlays.py) y dashboard/parlay.py
-    arma cada parlay con su bono y su pago anticipado."""
+@app.route("/api/board/days")
+def api_board_days():
+    """Por día (v2.19.0, 30-nov-26): lo de cada día (🎯, todos los picks y los
+    parlays con bono), la tendencia y por semana (board.days_board)."""
+    from dashboard import board as _b
+    from src.models import program_parlays as _pl
+    rows = _past_rows()
+    if not rows:
+        return _no_data("Sin partidos jugados desde septiembre")
+    now = pd.Timestamp.now(tz="UTC")
+    board = _parlay_data(_pl.RULE)
+    return jsonify({"ok": True, **_b.days_board(rows, board["parlays"] if board else [], now=now,
+                                                upcoming=_today_upcoming(now))})
+
+
+def _parlay_data(rule: str) -> dict | None:
+    """Los parlays de una regla armados con su bono y su pago anticipado
+    (dashboard.parlay.parlay_board); con RULE_OTHER, también "pair" contra los
+    con bono. None si la base no responde. Los usan "Parlay" y "Por día"."""
     from dashboard import parlay as _px
     from src.features.espn_lineups import espn_leagues
     from src.models import program_parlays as _pl
-    from src.models import program_picks as _pp
     from src.utils.team_normalizer import normalize_team
-    # v2.16.0 (25-nov-26): ?rule=medir, los gemelos de otros mercados (solo para medir),
-    # con sus parlays con bono para compararlos
-    rule = request.args.get("rule") or _pl.RULE
-    if rule not in (_pl.RULE, _pl.RULE_OTHER):
-        rule = _pl.RULE
     # la tabla nace con el primer parlay que guarda el pipeline; * porque las columnas
     # (slot de v2.7.0, rule/kind/seq/pa de v2.9.0) las agrega el pipeline
     legs = _q("SELECT * FROM program_parlays WHERE rule IN (:a, :b) ORDER BY day DESC, rank",
               {"a": _pl.RULE, "b": rule}, optional=True)
     if g.get("db_down"):
-        return _no_data()
+        return None
     if not legs.empty and "rule" in legs.columns:
         real = legs[legs["rule"] == _pl.RULE]
         legs = legs[legs["rule"] == rule]
@@ -946,6 +961,24 @@ def api_board_parlay():
     if rule != _pl.RULE:
         bono = _px.parlay_board(real, live, normalize=normalize_team, official=official, covered=covered)
         board["pair"] = _px.paired(board["parlays"], bono["parlays"])
+    return board
+
+
+@app.route("/api/board/parlay")
+def api_board_parlay():
+    """Los parlays con bono (v2.9.0; la pestaña nació en v2.6.0): las piernas
+    las guarda el pipeline (src/models/program_parlays.py) y dashboard/parlay.py
+    arma cada parlay con su bono y su pago anticipado."""
+    from src.models import program_parlays as _pl
+    from src.models import program_picks as _pp
+    # v2.16.0 (25-nov-26): ?rule=medir, los gemelos de otros mercados (solo para medir),
+    # con sus parlays con bono para compararlos
+    rule = request.args.get("rule") or _pl.RULE
+    if rule not in (_pl.RULE, _pl.RULE_OTHER):
+        rule = _pl.RULE
+    board = _parlay_data(rule)
+    if board is None:
+        return _no_data()
     return jsonify({"ok": True, **board, "rule": rule, "other_min_prob": _pl.OTHER_MIN_PROB,
                     "rules": {"strong": _pl.STRONG_FAV, "price_band": _pl.PRICE_BAND,
                               "min_odds_us": _odds_us(_pl.MIN_LEG_ODDS),
@@ -1243,6 +1276,11 @@ PAGE = """<!DOCTYPE html>
   .cb canvas { width:100%!important; height:215px!important; }
   .cb.wide { height:300px; margin:12px 0; } .cb.wide canvas { height:255px!important; }
   .cb.free { height:auto; margin:12px 0; } .chartbox { position:relative; height:300px; }
+  .trend { background:var(--card); border-radius:10px; padding:10px 12px; margin-bottom:12px; font-size:.88rem; line-height:1.6; }
+  .trend a, #dlist tr { cursor:pointer; } .trend a { text-decoration:underline; }
+  #dlist tr.on td { background:var(--card2); }
+  #dchips input[type=date] { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:99px;
+    padding:4px 10px; font:inherit; font-size:.82rem; color-scheme:dark; }
   .chartbox canvas { height:100%!important; }
   tr.few td { color:var(--muted); } td.nw { white-space:nowrap; color:var(--muted); }
   /* parlay */
@@ -1280,6 +1318,7 @@ PAGE = """<!DOCTYPE html>
   <button class="tab" data-tab="proximos">Próximos</button>
   <button class="tab" data-tab="parlay">Parlay</button>
   <button class="tab" data-tab="anteriores">Anteriores</button>
+  <button class="tab" data-tab="dias">Por día</button>
   <button class="tab" data-tab="resultados">Ganadas y perdidas</button>
   <button class="tab" data-tab="ligas">Por liga</button>
   <button class="tab" data-tab="equipos">Equipos</button>
@@ -1312,6 +1351,29 @@ PAGE = """<!DOCTYPE html>
     <div class="tbl"><table><thead><tr><th>Día</th><th>Parlay</th><th>Partidos</th><th>Momio</th><th>Resultado</th></tr></thead>
       <tbody id="mhist"></tbody></table></div>
   </details>
+</div>
+
+<div class="pane" id="tab-dias">
+  <div class="bar" id="dgroups">
+    <span class="pill" data-g="rule" title="Solo las apuestas recomendadas (🎯)">🎯 Recomendados</span>
+    <span class="pill" data-g="picks" title="Todos los picks del programa desde el 22 oct">🤖 Todos los picks</span>
+    <span class="pill" data-g="parlays" title="Los parlays con bono">🧩 Parlays</span>
+    <span class="small muted" style="margin-left:auto">Apostando 50 a cada uno al momio de PlayDoit · cuentan los ya terminados; los "por confirmar" se cobran en la noche</span>
+  </div>
+  <div class="trend" id="dtrend"></div>
+  <div class="bar" id="dchips"></div>
+  <div class="day" id="dtitle"></div>
+  <div class="kpis" id="dkpis"></div>
+  <div class="tbl"><table><thead id="dhead"></thead><tbody id="ditems"><tr><td class="muted">Cargando…</td></tr></tbody></table></div>
+  <div class="bar" id="dranges" style="margin-top:14px">
+    <span class="pill" data-r="14">Últimos 14 días</span>
+    <span class="pill" data-r="30">Últimos 30 días</span>
+    <span class="pill" data-r="all">Desde el 22 oct</span>
+  </div>
+  <div class="cb wide"><h3>Lo que dejó cada día (barras) y lo acumulado (línea) · apostando 50 a cada uno · toca un día para verlo</h3><canvas id="cdays"></canvas></div>
+  <div class="cb wide"><h3>Por semana, de lunes a domingo · apostando 50 a cada uno</h3><canvas id="cweeks"></canvas></div>
+  <div class="tbl"><table><thead><tr><th>Día</th><th title="Ganados - perdidos">G-P</th><th>Acierto</th><th>Ese día</th><th>Acumulado</th></tr></thead>
+    <tbody id="dlist"></tbody></table></div>
 </div>
 
 <div class="pane" id="tab-resultados">
