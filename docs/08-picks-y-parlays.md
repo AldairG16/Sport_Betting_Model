@@ -56,11 +56,14 @@ pena solo si PlayDoit lo paga a -260 o mejor", "no llega a muy favorito para est
 
 - Aprovechan el **bono de PlayDoit** sobre la ganancia: 3 piernas 5%, 4 = 7.5%, 5 = 10%, 6 = 15%, 7 = 20%,
   8 = 25%, 9 = 35%.
+- **Cada partido va en un solo parlay** (desde v2.21.0, 30-nov-26, abajo): si un 🎯 pierde, tumba un parlay,
+  no varios.
 - **De lunes a viernes:** el **parlay del día** con 4 a 6 🎯 y los **parlays de un mismo horario** con 3 o
-  más, esperando las alineaciones. Solo ligas con pago anticipado.
-- **Sábado y domingo, la escalera del fin de semana** (desde v2.15.0, 16-nov-26): todos los parlays de 3 que
-  quepan (en orden de hora), uno de 6 con los 6 más fuertes y uno de 9 con los 9 más fuertes, juntando los
-  dos días y con los 🎯 de las 12 ligas nuevas también. Un partido antes de las 5:00 de México no entra.
+  más de los que no van en el del día, esperando las alineaciones. Solo ligas con pago anticipado.
+- **Sábado y domingo** (desde v2.15.0, 16-nov-26; desde v2.21.0 sin repetir): uno de 9 con los 9 más
+  fuertes de los dos días (cuando alcanza) y los demás en parlays de 3, en orden de hora, con los 🎯 de las
+  12 ligas nuevas también. Un partido antes de las 5:00 de México no entra. Hasta el 30-nov también había
+  uno de 6, y el de 3, el de 6 y el de 9 repetían partidos (la escalera).
 - Cada pierna es el 🎯 de su partido. Se fija al empezar la primera pierna y se avisa una vez por Telegram.
   Desde v2.18.0 (28-nov-26) espera la alineación de los partidos de su primera hora (abajo).
 - **El gemelo de otros mercados, solo para medir** (desde v2.16.0, 25-nov-26; abajo): cada parlay con bono
@@ -580,18 +583,51 @@ Lo que eligió el dueño (1b, 2c, 3a, 4a):
   - **Lo que no cambia:** el bono (3 = 5%, 6 = 15%, 9 = 35%), el momio estimado de PlayDoit y el aviso en la
     última revisión antes de su primer partido (lo mismo que el del día: listo cuando vieron la alineación
     los de su primer horario).
+- **Cada partido en un solo parlay, 30-nov-2026 (v2.21.0).** El dueño: "la causa de que los parlays vayan mal
+  es porque pierde el mismo equipo en varios de ellos, entonces si pierde uno pierden todos". Con la escalera,
+  West Ham (21-nov) y Hammarby (28-nov) iban en el de 3, el de 6 y el de 9 y tumbaron los tres; Bayern y City
+  vs Fulham, dos cada uno; City vs Napoli, el de las 14:00 y el del día (24-nov). Eligió la opción 2 (K2):
+  - **Fin de semana** (`ladder_parlays`): el de 9 (`BIG = "finde9"`) con los 9 más fuertes, uno por fin de
+    semana; los demás 🎯, en parlays de 3 en orden de hora (`finde3`). Ya no se arma el de 6 (`finde6`
+    queda en `LADDER` para leer los guardados). Un partido de un parlay ya fijo, de cualquier tipo, no entra
+    a otro: si un 3 se fija antes que el de 9, el de 9 sale de los que quedan, y al revés.
+  - **Entre semana** (`group_parlays`): el de un horario lleva solo partidos que no van en un parlay del día
+    (antes los repetía y solo se quitaba si era idéntico); un partido de un horario ya fijo tampoco entra al
+    del día.
+  - **Lo que dice el historial** (`parlays1126/q_overlap.py`, `q_overlap2.py`; los 🎯 de 2014 a ene-2026,
+    555 semanas, precio promedio, 50 a cada parlay, pago anticipado sorteado):
+
+    | Sábado y domingo | Parlays por semana | Deja por cada 100 | Por semana | Vas arriba al mes / 3 meses / año | Caída normal en un año |
+    |---|---|---|---|---|---|
+    | La escalera (3 + 6 + 9 con repetidos) | 5.1 | +28 | +72 | 53 / 66 / 87 | 1,062 |
+    | **El de 9 + los demás de 3** | 2.0 | **+40** | +40 | 49 / 69 / 90 | 659 |
+    | El de 6 + los demás de 3 | 2.6 | +26 | +34 | 61 / 77 / 92 | 422 |
+    | Solo de 3 | 3.5 | +16 | +28 | 62 / 76 / 89 | 488 |
+
+    Por época (2014-17, 2018-22, 2023-26), el de 9 + de 3: +28, +31 y +66 por cada 100; el de 6 + de 3: +31,
+    +20 y +32. Remuestreando las semanas, el de 9 + de 3 deja más por cada 100 que el de 6 + de 3 en 97 de
+    cada 100 historias (por semana, en 80). Si PlayDoit pagara 2% menos que el promedio en cada partido: +24,
+    +16 y +9 (el orden no cambia). El de 9 gana 13 de cada 100 fines de semana y, cuando gana, paga unos +633
+    apostando 50; en 14 años llegó a pasar 28 fines de semana seguidos sin ganar. Un 🎯 que pierde tumbaba 1.9
+    parlays con la escalera; ahora, 1.
+  - **En los partidos reales** (21-22 y 28-29 nov, los mismos 🎯 que entraron a parlays): la escalera dejó
+    −111 y −88; el de 9 + de 3 habría dejado −18 y +61 (el de 9 perdió los dos, lo normal); el de 6 + de 3,
+    +50 y +129.
+  - **Chequeo** 25 (`output_checks`, `shared_legs`): desde `SHARED_SINCE` (1-dic-26) avisa si un partido sale
+    en dos parlays con bono.
 - **Aviso "Parlay listo"** (`parlay_alerts.py`): el del horario cuando todas sus piernas vieron la
   alineación; el del día cuando la vieron las de su primer horario; a 40 min de fijarse avisa igual y lo
   dice (`READY_LATE_MIN`). Trae cada partido con 📋/⏳ y "PA", lo que paga y con el bono, y la probabilidad
   de que salgan todas según Pinnacle. Estado `telegram_parlays` con clave `horario|tipo|número`.
-- **Pestaña Parlay:** cada parlay del día, de un horario y de la escalera del fin de semana con sus piernas,
+- **Pestaña Parlay:** cada parlay del día, de un horario y del fin de semana con sus piernas,
   "paga +X · con bono Y%: +Z", ⚡ en la pierna cobrada por pago anticipado; el historial de los liquidados
   (todos, del día, de un horario, del fin de semana) a 1u con bono. Ya no hay botón de 2, 3 o 4. Lo de la
   regla anterior no se muestra.
 - **Chequeo diario** (`output_checks`): la liquidación independiente acepta la ganada por pago anticipado
   (`pa_paid`); la 15 revisa que cada una tenga en `live_scores` la ventaja de 2+; la 16, que cada parlay
-  con bono cumpla la regla (piernas, momio, probabilidad, liga, sin repetidos; la escalera, justo 3, 6 o 9
-  piernas del mismo fin de semana y desde las 5:00 de México, y 70+ en una liga nueva).
+  con bono cumpla la regla (piernas, momio, probabilidad, liga, sin repetidos; los del fin de semana, justo
+  3 o 9 piernas, o 6 los de antes del 30-nov, del mismo fin de semana y desde las 5:00 de México, y 70+ en una
+  liga nueva); la 25, que ningún partido salga en dos parlays con bono (v2.21.0).
 - Lo que no se puede: leer el precio real de PlayDoit (el widget de Altenar responde 403 a scripts: no se
   raspa). El parlay usa el promedio de las casas; el dueño ve el precio real al apostarlo.
 - **El gemelo de otros mercados, 25-nov-2026 (v2.16.0).** El dueño, tras 4 ganados y 7 perdidos: "podemos

@@ -20,7 +20,7 @@ Las palabras del proyecto, en el sentido en que se usan aquí.
 | **Boost / PLAYBOOST** | Un momio subido de PlayDoit, a veces de varias cosas en una (resultado, goles, córners, un jugador). El revisor de capturas dice si vale con lo que salió en partidos parecidos ([08](08-picks-y-parlays.md)) |
 | **Bono de parlay** | PlayDoit paga extra sobre la ganancia de un parlay de 3+ piernas a -500 o mejor (5% a 35%) |
 | **Pierna** | Cada apuesta dentro de un parlay |
-| **Escalera del fin de semana** | Sábado y domingo: todos los parlays de 3 que quepan, uno de 6 y uno de 9 con los 🎯 de los dos días; cada uno se apuesta aparte (v2.15.0, [08](08-picks-y-parlays.md)) |
+| **Escalera del fin de semana** | Sábado y domingo del 16 al 30-nov-26: todos los parlays de 3 que quepan, uno de 6 y uno de 9 con los 🎯 de los dos días, repitiendo partidos (v2.15.0). Desde v2.21.0, uno de 9 con los 9 más fuertes y los demás de 3, cada partido en uno solo ([08](08-picks-y-parlays.md)) |
 | **Stale / anulada** | Una fila que ya no vale (un horario reprogramado, una apuesta sin datos): no cuenta ni gana ni pierde |
 | **Reprogramado / pospuesto** | Partido que cambió de fecha o no se jugó; el horario viejo se anula |
 | **Closing (cierre)** | El modo que corre cada 30 min: cuotas, alineaciones, picks y avisos |
