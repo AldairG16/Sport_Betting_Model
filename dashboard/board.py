@@ -379,7 +379,7 @@ def _record(items: list) -> dict:
     won = sum(1 for i in items if i["result"] in WIN_LIKE)
     lost = sum(1 for i in items if i["result"] in LOSS_LIKE)
     priced = [i["profit"] for i in items if i["profit"] is not None]
-    units = round(sum(priced), 2)
+    units = round(sum(priced), 4)       # v2.20.0: a 1,000 por apuesta, 2 decimales ya se notan
     return {"n": len(items), "won": won, "lost": lost, "push": len(items) - won - lost,
             "hit": round(won / (won + lost), 3) if won + lost else None,
             "units": units, "roi": round(units / len(priced), 3) if priced else None,
@@ -622,7 +622,7 @@ def _day_list(items: list, today: str) -> list:
         rec = _record(done)
         cum += rec["units"]
         order = {"live": 0, "waiting": 1, "postponed": 1, "done": 2, "upcoming": 3}
-        out.append({"date": d, "weekday": _weekday(d), **rec, "cum": round(cum, 2),
+        out.append({"date": d, "weekday": _weekday(d), **rec, "cum": round(cum, 4),
                     "pending": sum(1 for i in its if i["status"] in ("live", "waiting", "upcoming")),
                     "provisional": sum(1 for i in done if i["provisional"]),
                     "items": sorted(its, key=lambda i: (order.get(i["status"], 9), i["time"], i["match"]))})
@@ -639,7 +639,7 @@ def _trend(days: list, today: str) -> dict:
     def window(lo, hi):
         ds = [x for x in days if t - pd.Timedelta(days=lo) < pd.Timestamp(x["date"]) <= t - pd.Timedelta(days=hi)
               and x["n"]]
-        return {"units": round(sum(x["units"] for x in ds), 2), "days": len(ds),
+        return {"units": round(sum(x["units"] for x in ds), 4), "days": len(ds),
                 "green": sum(1 for x in ds if x["units"] > 0), "red": sum(1 for x in ds if x["units"] < 0),
                 "won": sum(x["won"] for x in ds), "lost": sum(x["lost"] for x in ds)}
 
@@ -669,7 +669,7 @@ def _weeks(days: list) -> list:
         wk = (pd.Timestamp(x["date"]) - pd.Timedelta(days=pd.Timestamp(x["date"]).weekday())).strftime("%Y-%m-%d")
         w = out.setdefault(wk, {"week": wk, "n": 0, "won": 0, "lost": 0, "units": 0.0})
         w["n"] += x["n"]; w["won"] += x["won"]; w["lost"] += x["lost"]; w["units"] += x["units"]
-    return [{**w, "units": round(w["units"], 2),
+    return [{**w, "units": round(w["units"], 4),
              "hit": round(w["won"] / (w["won"] + w["lost"]), 3) if w["won"] + w["lost"] else None}
             for _, w in sorted(out.items())]
 
@@ -690,7 +690,10 @@ def days_board(rows: list, parlays: list | None = None, now=None, upcoming: list
     tendencia (`_trend`) y por semana (`_weeks`)."""
     today = _mx_day(now)
     since = MODEL_FIXED.strftime("%Y-%m-%d")
-    picks = [i for i in _pick_items(rows, today) if i["date"] >= since]
+    # el modelo corregido cuenta desde el 22-oct en UTC (old_model), como el encabezado y Ganadas y
+    # perdidas: los de la Liga MX de la noche del 21 (México) ya cuentan (v2.20.0: Por día decía +28 y el
+    # encabezado +121 con los mismos 🎯)
+    picks = _pick_items(rows, today)
     up = _upcoming_items(upcoming, today)
     out = {}
     for key, items in (("rule", [i for i in picks + up if i["rule"]]), ("picks", picks + up),

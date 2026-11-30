@@ -164,7 +164,7 @@ def test_the_page_is_never_cached_and_carries_its_version(dash):
     assert r.headers["Cache-Control"] == "no-store"
     html = r.get_data(as_text=True)
     assert f'window.APP_V = "{dash._app_version()}"' in html                 # la recarga sola al cambiar
-    for tab in ("proximos", "anteriores", "equipos", "graficas"):
+    for tab in ("proximos", "parlay", "resultados", "partidos"):              # v2.20.0: 4 pestañas
         assert f'data-tab="{tab}"' in html
 
 
@@ -226,8 +226,8 @@ def test_results_endpoint_and_tab(dash):
     r = c.get("/api/board/results").get_json()
     assert r["ok"] and set(r["groups"]) == {"picks", "rule", "bets"} and r["min_n"] == B.RESULTS_MIN_N
     html = c.get("/").get_data(as_text=True)
-    for el_id in ('data-tab="resultados"', 'id="cdaily"', 'id="rtypes"', 'id="rleagues"', 'id="cleagues"',
-                  'id="rbest"', 'id="rworst"'):
+    # v2.20.0: la gráfica de días y la tabla de ligas las tienen Por día y Por liga, en la misma pestaña
+    for el_id in ('data-tab="resultados"', 'id="rtypes"', 'id="cleagues"', 'id="rbest"', 'id="rworst"', 'id="rkpis"'):
         assert el_id in html
 
 
@@ -239,12 +239,12 @@ def test_leagues_endpoint_and_tab(dash):
     for period in r["periods"].values():
         assert set(period) == {"picks", "rule"} and all(set(g) == {"total", "leagues"} for g in period.values())
     html = c.get("/").get_data(as_text=True)
-    for el_id in ('data-tab="ligas"', 'id="tab-ligas"', 'id="lperiods"', 'data-p="today"', 'data-p="since"',
-                  'id="lgroups"', 'id="lnote"', 'id="lkpis"', 'id="lhead"', 'id="lbody"'):
+    for el_id in ('data-tab="resultados"', 'id="tab-resultados"', 'id="lperiods"', 'data-p="today"', 'data-p="since"',
+                  'id="rsel"', 'id="lnote"', 'id="lkpis"', 'id="lhead"', 'id="lbody"'):
         assert el_id in html
     from pathlib import Path
     js = (Path(dash.__file__).parent / "ui_es5.js").read_text(encoding="utf-8")
-    assert "'ligas'" in js and "loadLeagues(true)" in js          # la pestaña y el botón Actualizar
+    assert "ligas: 'resultados'" in js and "loadLeagues(true)" in js   # la pestaña y el botón Actualizar
 
 
 def test_the_header_shows_the_targets_since_oct_22_not_the_frozen_bankroll(monkeypatch):

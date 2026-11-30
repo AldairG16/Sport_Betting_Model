@@ -4,20 +4,44 @@
 
 Un `.exe` que corre en la PC del dueño y se abre en el navegador: **http://127.0.0.1:5050**. Es
 `dashboard/app.py` (Flask) con `dashboard/ui_es5.js`; lee la base (no escribe, salvo su consumo y el
-respaldo). Versión en `VERSION` (2.19.0 en noviembre de 2026).
+respaldo). Versión en `VERSION` (2.20.0 en noviembre de 2026).
 
-**Pestañas:**
+**Pestañas** (4 desde v2.20.0, 30-nov-26; antes eran 8). El dueño: "tenemos demasiadas pestañas, busca unirlas,
+compara cuáles se pueden unir y hazlo". Los nombres viejos (guardados en el navegador o en el enlace: `#dias`,
+`#ligas`, `#graficas`, `#anteriores`, `#equipos`) llevan a la nueva (`TAB_ALIAS`).
 
 | Pestaña | Qué muestra |
 |---|---|
-| Encabezado | Los 🎯 cobrados desde el 22-oct (cuántos se ganaron y lo que van dejando apostando 50) y la hora de la última actualización |
+| Encabezado | Los 🎯 cobrados desde el 22-oct (cuántos se ganaron y lo que van dejando), **cuánto se apuesta a cada uno** (50, 100, 250, 500 o 1,000) y la hora de la última actualización |
 | Próximos | Cada partido de los próximos 3 días con su pick, el 🎯 o por qué no, de cada 100 (programa y Pinnacle), la alineación, la marca ⚠️ de las bajas que pesan (desde v2.17.0: le faltan los que meten un tercio de sus goles o le cambia la defensa) y el marcador en vivo |
 | Parlay | Los parlays por jugar y los ya cobrados; abajo, "Con otros mercados · solo para medir": cada parlay comparado con su gemelo de otros mercados (desde v2.16.0) |
-| Anteriores | Lo que ya pasó, con el resultado de cada pick. Desde v2.18.0 (28-nov-26), un pick de goles que ya se decidió con el partido en juego (pasó la línea, o ya anotaron los dos) sale ✅/❌ desde ese momento, provisional (`live_scores.decided_result`); los nombres de equipo, como los lee el dueño ("Willem II", "Racing de Santander") |
-| Por día | Un día a la vez (Hoy, Ayer, los últimos días o cualquiera desde el 22-oct en el calendario) con sus partidos, lo que dejó y el acumulado; la tendencia de 7 días contra los 7 anteriores; la gráfica de cada día y la de cada semana. 🎯, todos los picks o los parlays (desde v2.19.0) |
-| Ganadas y perdidas | Por día, por tipo de pick y por liga |
-| Por liga | Cómo le va al programa en cada liga |
-| Equipos / Gráficas | El historial de cada equipo y las gráficas |
+| Resultados | Junta las que eran Por día, Ganadas y perdidas, Por liga y Gráficas, con un solo selector (🎯, todos los picks o parlays): la tendencia de 7 días; **"¿Y si hubiéramos apostado más?"**; un día a la vez con sus partidos; la gráfica de cada día y de cada semana; por liga (hoy o desde el 22-oct); por tipo de apuesta, mejores aciertos y fallos; y "Más gráficas" (se abre) |
+| Partidos | Junta las que eran Anteriores y Equipos: los partidos jugados con el resultado de cada pick; al escribir 3 letras de un equipo salen sus botones y su historia se abre arriba de la lista. Desde v2.18.0, un pick de goles que ya se decidió con el partido en juego sale ✅/❌ desde ese momento, provisional (`live_scores.decided_result`); los nombres de equipo, como los lee el dueño ("Willem II", "Racing de Santander") |
+
+**Qué se unió y por qué (v2.20.0):**
+- Por día, Ganadas y perdidas y Gráficas repetían lo mismo: la gráfica de ganadas y perdidas por día (`cdaily`) y
+  la de lo acumulado eran la de Por día; la de ganancia por tipo (`cfam`), la tabla de tipos. Se quitaron las
+  repetidas.
+- Por liga y Ganadas y perdidas tenían cada una su tabla de ligas: queda la de Por liga (con Hoy, Desde el
+  22-oct y sus partidos) y la gráfica de ganancia por liga.
+- Equipos era una lista de cientos de botones: ahora salen solo los que coinciden con lo que se busca en Partidos.
+- "💰 Apuestas reales" ya no es un grupo de Resultados (el dueño no registra apuestas: `bets_history` está
+  congelada); se ven en Partidos, en su columna y en el indicador de arriba.
+
+**Cuánto se apuesta (v2.20.0, 30-nov-26).** El dueño: "veo que los cálculos son con 50 pesos, pero dentro del
+dashboard hazme diferentes resultados de cómo iríamos si le hubiéramos metido 100, 250, 500 y mil pesos".
+- En el encabezado: 💵 Apostando 50 · 100 · 250 · 500 · 1,000. Se recuerda en el navegador (`stake`) y cambia
+  toda la página: el encabezado, Resultados, Partidos y Parlay (`setStake` vuelve a pintar lo que ya se leyó,
+  sin volver a la base). Telegram sigue diciendo "apostando 50".
+- En Resultados, "¿Y si hubiéramos apostado más?": lo mismo con cada cantidad (desde el 22-oct, los últimos 7
+  días, el día elegido, el mejor y el peor día y la **peor bajada**: lo más que se llegó a ir perdiendo desde el
+  punto más alto del acumulado, `maxDrop`) y cuánto se jugó en total. Tocar una fila pone ese monto en todo.
+- La misma cantidad en cada uno: todo escala igual (la ganancia de 1 unidad × el monto). Por eso `_record`, el
+  acumulado y la tendencia guardan 4 decimales: con 2, a 1,000 por apuesta el encabezado decía +2,417 y la tabla
+  +2,420.
+- Por día y Ganadas y perdidas cuentan los mismos 🎯 desde el 22-oct en UTC (el modelo corregido): Por día
+  dejaba fuera 3 de la Liga MX de la noche del 21 (México) y decía +28 donde el encabezado decía +121.
+- Lo cubre `tests/test_dashboard_v220.py`.
 
 **Cómo se actualiza:** cada 5 minutos, solo con la página a la vista (cada 15 en modo ahorro de la base), y con
 el botón "🔄 Actualizar". La página se recarga sola cuando cambia la versión.

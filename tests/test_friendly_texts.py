@@ -140,7 +140,8 @@ def _js_functions(*names) -> str:
 def _run_js(body: str):
     if not shutil.which("node"):
         pytest.skip("sin node")
-    code = _js_functions("esc", "p100", "noteShort", "shortWhy", "whyTag", "lineupTag", "pxOdds") + body
+    code = ("function _storeGet(k, d){ return d; }\n" +
+            _js_functions("esc", "p100", "noteShort", "shortWhy", "whyTag", "lineupTag", "pxOdds") + body)
     out = subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert out.returncode == 0, out.stderr
     return json.loads(out.stdout)
