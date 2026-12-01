@@ -119,8 +119,7 @@ plan gratis, con una base de 236 MB. La base vuelve al empezar el mes o al subir
     (`READS_BASE_LEAGUES`: lo que todo closing lee aunque no haya partidos, ~15 mil celdas).
   - El 18-nov la cuenta del mes iba en $3.72 de $15; en el plan gratis serían 2.9 de 5 GB (58%).
 - **Antes de agregar una lectura**, multiplícala por 48 closings al día y por las recargas del
-  dashboard. Por medir con el medidor: las fotos de momios de 72 h (`_SNAPS_SQL`) y el
-  `SELECT * FROM model_vs_sharp` de Próximos.
+  dashboard. Las fotos de momios de 72 h (`_SNAPS_SQL`) ya se midieron y recortaron (1-dic, abajo).
 - **Cierres de la sombra (11-nov-26, medido por db_meter):**
   - Cada closing releía todas las apuestas sombra de 10 días con un cierre "mejorable"
     (descargado antes del kickoff), y buscaba su partido una por una: 2,705 filas, 263
@@ -130,6 +129,24 @@ plan gratis, con una base de 236 MB. La base vuelve al empezar el mes o al subir
   - Ahora (`save_bets.SHADOW_CLOSING_SQL`, `IMPROVE_HOURS` = 6) solo se mejoran los de las
     últimas 6 h: 154 filas. Lo que no tiene cierre se sigue recuperando los 10 días. Lo mismo
     en `bets_history`.
+
+**Lo que se dejó de leer para caber en el plan gratis (1-dic-2026, v2.21.1).** El 1-dic se acabó el plan
+de pago y, al ritmo de noviembre (~179 MB al día del 20 al 30: closing 102, weekly 20, dashboard 18,
+evening 18, morning 14), el mes llegaba al 108-128% de los 5 GB: el programa entró solo al modo esencial.
+El dueño: "el 1 y debemos cambiar a plan gratis sin que afecte nada". Cinco recortes, cada uno con el
+mismo resultado que antes (comparado contra la base el 1-dic y en `tests/test_free_plan_reads.py`):
+
+| Qué | Dónde | Antes | Ahora |
+|---|---|---|---|
+| Córners y tarjetas: de cada equipo solo sus últimos 20 partidos con cada mercado, y el promedio de la liga sumado en la base (`load_league_averages`) | closing (`program_picks._props_for`) | 1.23 MB con los 142 partidos de una semana | 0.26 MB |
+| Titulares habituales: una consulta por equipo y corrida (`lineup_alerts._MEMO`; `save_lineups` la olvida al guardar un partido terminado) | closing | 3 veces la misma (1.4 MB un sábado) | 1 |
+| Fotos de momios: la última antes del análisis de cada partido (`_SNAPS_LATEST_SQL`, `analysis_times`) | closing | 386 filas (2,322 un sábado) | 31 |
+| Elo: el guardado de hace 3 días con la huella de esos partidos, más los nuevos (`elo_rating`, `model_state` `elo_state`); si un partido viejo cambia, otro alias o otra cuenta, todo como antes | morning, evening, auditoría | 7.08 MB | 0.04 MB |
+| "Partidos" del dashboard: se relee solo si cambió la huella de lo que lee (`_PAST_PRINT_SQL`) o cada 30 min | dashboard | 1.2 MB cada 5 min | 0.0001 MB sin cambios |
+
+Con eso el día queda en ~86 MB (~3.1 GB al mes con el margen de `WIRE_FACTOR`, 61%): modo normal todo el
+mes. Si un recorte deja de servir (por ejemplo, el Elo contando todo en cada corrida), lo ve el
+presupuesto: los avisos del 50% y 75% y el chequeo 22.
 
 **El presupuesto del plan gratis (11-nov-2026, v2.12.0).** El dueño, después del bloqueo: "esto tiene
 que funcionar 100% con planes gratis… no debemos sufrir estos ataques y pausar todo por eso". Neon se

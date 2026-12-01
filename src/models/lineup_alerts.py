@@ -396,12 +396,21 @@ def _load(v):
     return v if isinstance(v, (list, dict)) else json.loads(v or "null")
 
 
-def load_profiles(engine, teams: list) -> dict:
-    """team_profile de cada equipo con sus partidos terminados en `lineups`.
-    Sin la columna de posiciones (nace con el primer closing de v2.17.0), sin
-    posiciones."""
-    if not teams:
-        return {}
+# Los perfiles de la corrida (1-dic-26, plan gratis de Neon): picks, parlays y
+# alertas los pedían cada uno en el mismo closing (3 veces la misma consulta, 1.4 MB
+# de 3.3 en un sábado). Solo cambian cuando se guarda un partido terminado
+# (espn_lineups.save_lineups llama a forget_profiles), y como mucho valen
+# PROFILE_MEMO_S: un proceso largo (el dashboard) los vuelve a pedir.
+PROFILE_MEMO_S = 600
+_MEMO = {"engine": None, "at": 0.0, "profiles": {}}
+
+
+def forget_profiles() -> None:
+    """Se guardó un partido terminado: los perfiles de la corrida ya no valen."""
+    _MEMO.update(engine=None, at=0.0, profiles={})
+
+
+def _query_profiles(engine, teams: list) -> dict:
     params = {"t": list(teams), "n": HISTORY_MATCHES}
     try:
         with engine.connect() as conn:
@@ -416,6 +425,26 @@ def load_profiles(engine, teams: list) -> dict:
         hist.setdefault(team, []).append({"starters": _load(st) or [], "goals": _load(gl) or {},
                                           "names": _load(nm) or {}, "positions": _load(ps) or {}})
     return {t: team_profile(h) for t, h in hist.items()}
+
+
+def load_profiles(engine, teams: list) -> dict:
+    """team_profile de cada equipo con sus partidos terminados en `lineups`.
+    Sin la columna de posiciones (nace con el primer closing de v2.17.0), sin
+    posiciones. Cada equipo se consulta una vez por corrida (_MEMO)."""
+    import copy
+    import time
+    if not teams:
+        return {}
+    now = time.monotonic()
+    if _MEMO["engine"] is not engine or now - _MEMO["at"] > PROFILE_MEMO_S:
+        _MEMO.update(engine=engine, at=now, profiles={})
+    memo = _MEMO["profiles"]
+    missing = [t for t in dict.fromkeys(teams) if t not in memo]
+    if missing:
+        found = _query_profiles(engine, missing)
+        for t in missing:
+            memo[t] = found.get(t)            # None: sin partidos terminados (tampoco se vuelve a pedir)
+    return {t: copy.deepcopy(memo[t]) for t in sorted(set(teams)) if memo.get(t) is not None}
 
 
 def load_pick(conn, home: str, away: str, kickoff) -> dict | None:
