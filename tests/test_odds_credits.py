@@ -341,6 +341,22 @@ def test_the_pace_would_have_warned_on_october_15():
     assert credit_pace({"start": 11_050, "history": {"2026-10-14": {"spent": 900}}}, utc(2026, 10, 15)) is None
 
 
+def test_a_weekend_alone_does_not_make_the_month_run_out():
+    """1-dic-26: con 3 días, el ritmo salía de viernes a domingo (~718 por día) y avisaba que el
+    saldo cruzaba el umbral 3.2 días antes de la renovación; la semana entera da ~458 (sin aviso)."""
+    from src.utils.credit_budget import credit_pace
+    spent = {16: 57, 17: 87, 18: 142, 19: 167, 20: 586, 21: 872, 22: 642, 23: 370, 24: 307,
+             25: 180, 26: 194, 27: 596, 28: 850, 29: 707}
+    hist = {f"2026-11-{d}": {"spent": s, "allowance": 1000.0} for d, s in spent.items()}
+    now = utc(2026, 12, 1, 3, 5)
+    pc = credit_pace({"start": 20_000, "history": hist}, now, stop=500)
+    assert pc["days"] == 7
+    assert pc["pace"] == pytest.approx(3204 / 7, abs=0.1)
+    assert pc["short_days"] == 0
+    weekend = credit_pace({"start": 20_000, "history": hist}, now, stop=500, last=3)
+    assert weekend["short_days"] > 3                                     # lo que avisó el 1-dic
+
+
 def test_the_daily_check_errors_when_the_pace_runs_out_before_the_renewal(monkeypatch, capsys):
     import src.utils.output_checks as mod
     from src.models import lineup_alerts as LA

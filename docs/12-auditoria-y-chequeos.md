@@ -245,9 +245,11 @@ tolerados":
   (`credit_budget.clear_stop`, 1-nov-26).
 - **ritmo de créditos** (sección 13, 29-oct-26, `credit_budget.credit_pace`): cada día UTC guarda lo
   que bajó el saldo en `model_state.odds_credit_day.history` (14 días; el día de la renovación no
-  se mide). El ✅ dice "créditos ayer: X de Y". Si al ritmo de los últimos 3 días el saldo cruza
+  se mide). El ✅ dice "créditos ayer: X de Y". Si al ritmo de los últimos 7 días el saldo cruza
   el umbral de parada 1+ días antes de la renovación, es ERROR. En octubre habría avisado el 15,
-  cuando faltaban ~6 días de créditos. Sin créditos (aviso de hoy), es WARNING.
+  cuando faltaban ~6 días de créditos. Sin créditos (aviso de hoy), es WARNING. Hasta el 1-dic-26
+  medía 3 días: ese día solo vio viernes a domingo (~718 por día) y avisó de más; la semana
+  entera daba ~458 (`PACE_DAYS`).
 - **cierres guardados** (sección 12, 29-oct-26, `closing_coverage`): de los partidos sombra
   jugados entre 27 y 3 horas antes, al menos 80% con un cierre válido (10+ partidos). Lo
   normal es 98-100%. Si el aviso de "sin créditos" salió hoy, es WARNING y no ERROR.
