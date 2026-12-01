@@ -127,6 +127,11 @@ def best_pick(mu: float, league_mu: float, prop: str, min_gap: float = MIN_GAP) 
 HISTORY_DAYS = 900          # alcanza para el año de liga y los 20 partidos de cada equipo
 
 
+def _ok_sql(prop: str) -> str:
+    """El partido trae los dos lados de `prop` (lo que dropna deja en memoria)."""
+    return " AND ".join(f"({COLUMN_SQL.get(c, c)}) IS NOT NULL" for c in PROPS[prop]["cols"])
+
+
 def load_history(engine=None, days: int = HISTORY_DAYS, leagues=None, teams=None) -> pd.DataFrame:
     """Una sola consulta: los partidos recientes con córners o tarjetas. Todo
     lo demás se calcula en memoria (el 20-oct, una consulta por equipo y liga
@@ -136,34 +141,100 @@ def load_history(engine=None, days: int = HISTORY_DAYS, leagues=None, teams=None
     leagues/teams (10-nov-26): solo lo que necesitan los partidos por venir, para
     el closing, que la leía entera 48 veces al día. match_props usa el año de la
     liga antes del partido (league_averages) y los últimos partidos de cada
-    equipo en cualquier liga (team_history): con el año de esas ligas y todos los
-    partidos de esos equipos el resultado es el mismo. Vale para partidos de hoy
-    en adelante (el año se cuenta desde hoy). Sin ellos, todo, como antes."""
+    equipo en cualquier liga (team_history): con el año de esas ligas y los
+    últimos partidos de esos equipos el resultado es el mismo. Vale para partidos
+    de hoy en adelante (el año se cuenta desde hoy). Sin ellos, todo, como antes.
+
+    1-dic-26 (plan gratis de Neon): de cada equipo solo bajan sus últimos WINDOW
+    partidos con cada mercado (con los empates de fecha del borde), que es todo
+    lo que lee team_history; antes bajaban sus 900 días (~40% de la consulta).
+    leagues=[] con equipos: solo los equipos (el promedio de la liga sale de
+    load_league_averages)."""
     from sqlalchemy import text
     if engine is None:
         from config.database import engine
     cols = sorted({c for cfg in PROPS.values() for c in cfg["cols"]})
     expr = lambda c: COLUMN_SQL.get(c, c)
-    scope, params = "", {}
-    if leagues is not None or teams is not None:
-        parts = []
-        if leagues:
-            parts.append(f"(league = ANY(:leagues) AND date >= CURRENT_DATE - {LEAGUE_DAYS + 1})")
-            params["leagues"] = sorted({str(x) for x in leagues})
-        if teams:
-            parts.append("(LOWER(home_team) = ANY(:teams) OR LOWER(away_team) = ANY(:teams))")
-            params["teams"] = sorted({str(x).lower() for x in teams})
-        scope = f" AND ({' OR '.join(parts)})" if parts else " AND FALSE"
-    sql = text(f"""
-        SELECT date, league, LOWER(home_team) AS home, LOWER(away_team) AS away,
+    select = f"""SELECT date, league, LOWER(home_team) AS home, LOWER(away_team) AS away,
                {", ".join(f"{expr(c)} AS {c}" for c in cols)}
-        FROM matches
-        WHERE date >= CURRENT_DATE - {int(days)}
-          AND ({" OR ".join(f"({expr(c)}) IS NOT NULL" for c in cols)}){scope}
-    """)
-    df = pd.read_sql(sql, engine, params=params) if params else pd.read_sql(sql, engine)
+        FROM matches"""
+    recent = (f"date >= CURRENT_DATE - {int(days)} "
+              f"AND ({' OR '.join(f'({expr(c)}) IS NOT NULL' for c in cols)})")
+    if leagues is None and teams is None:
+        df = pd.read_sql(text(f"{select} WHERE {recent}"), engine)
+    elif not leagues and not teams:
+        df = pd.read_sql(text(f"{select} WHERE {recent} AND FALSE"), engine)
+    else:
+        params, keep = {}, []
+        if leagues:
+            keep.append(f"SELECT id FROM base WHERE league = ANY(:leagues) AND date >= CURRENT_DATE - {LEAGUE_DAYS + 1}")
+            params["leagues"] = sorted({str(x) for x in leagues})
+        ctes = ""
+        if teams:
+            params["teams"] = sorted({str(x).lower() for x in teams})
+            params["w"] = WINDOW
+            flags = ", ".join(f"ok_{p}" for p in PROPS)
+            # partidos del equipo más nuevos que este con el mercado (los de la misma fecha no cuentan)
+            newer = ", ".join(f"ok_{p}, SUM(ok_{p}::int) OVER (PARTITION BY team ORDER BY date DESC) "
+                              f"- SUM(ok_{p}::int) OVER (PARTITION BY team, date) AS newer_{p}" for p in PROPS)
+            ctes = f""", sides AS (
+                SELECT id, date, home AS team, {flags} FROM base WHERE home = ANY(:teams)
+                UNION ALL
+                SELECT id, date, away AS team, {flags} FROM base WHERE away = ANY(:teams)
+            ), ranked AS (SELECT id, {newer} FROM sides)"""
+            keep.append(f"SELECT id FROM ranked WHERE {' OR '.join(f'(ok_{p} AND newer_{p} < :w)' for p in PROPS)}")
+        sql = f"""
+            WITH base AS (
+                SELECT id, date, league, LOWER(home_team) AS home, LOWER(away_team) AS away,
+                       {", ".join(f"({_ok_sql(p)}) AS ok_{p}" for p in PROPS)}
+                FROM matches WHERE {recent}
+            ){ctes}, keep AS (SELECT DISTINCT id FROM ({" UNION ".join(keep)}) u)   -- un partido de dos equipos del alcance, una vez
+            {select.replace("FROM matches", "FROM matches m JOIN keep k ON k.id = m.id")}"""
+        df = pd.read_sql(text(sql), engine, params=params)
     df["date"] = pd.to_datetime(df["date"])
     return df.sort_values("date", ascending=False).reset_index(drop=True)
+
+
+def _naive(t) -> pd.Timestamp:
+    t = pd.Timestamp(t)
+    return t.tz_convert("UTC").tz_localize(None) if t.tzinfo else t
+
+
+def load_league_averages(engine, pairs) -> dict:
+    """{(liga, antes): {prop: (local, visitante) | None}}: lo mismo que
+    league_averages con la historia entera, sumado en la base (1-dic-26, plan
+    gratis de Neon). Antes el closing bajaba el año de cada liga de los próximos
+    3 días (miles de partidos) para sacar dos promedios por liga y mercado; aquí
+    baja una fila por partido. La suma y el conteo son enteros: la división da
+    el mismo número que pandas."""
+    from sqlalchemy import text
+    pairs = list(dict.fromkeys((str(lg), _naive(b)) for lg, b in pairs
+                               if lg is not None and not (isinstance(lg, float) and lg != lg)))
+    if not pairs:
+        return {}
+    aggs = []
+    for p, cfg in PROPS.items():
+        hc, ac = (COLUMN_SQL.get(c, c) for c in cfg["cols"])
+        ok = _ok_sql(p)
+        aggs.append(f"COUNT(m.id) FILTER (WHERE {ok}) AS n_{p}, SUM({hc}) FILTER (WHERE {ok}) AS h_{p}, "
+                    f"SUM({ac}) FILTER (WHERE {ok}) AS a_{p}")
+    sql = text(f"""
+        SELECT v.i, {", ".join(aggs)}
+        FROM unnest(CAST(:lg AS text[]), CAST(:bf AS timestamp[])) WITH ORDINALITY AS v(league, bf, i)
+        LEFT JOIN matches m ON m.league = v.league AND m.date < v.bf
+                           AND m.date >= v.bf - INTERVAL '{LEAGUE_DAYS} days'
+        GROUP BY v.i
+    """)
+    df = pd.read_sql(sql, engine, params={"lg": [lg for lg, _ in pairs],
+                                          "bf": [b.to_pydatetime() for _, b in pairs]})
+    out = {}
+    for r in df.to_dict("records"):
+        key, avg = pairs[int(r["i"]) - 1], {}
+        for p in PROPS:
+            n = int(r[f"n_{p}"] or 0)
+            avg[p] = (float(r[f"h_{p}"]) / n, float(r[f"a_{p}"]) / n) if n >= MIN_LEAGUE_MATCHES else None
+        out[key] = avg
+    return out
 
 
 def league_averages(hist: pd.DataFrame, league: str, prop: str, before) -> tuple | None:
@@ -187,13 +258,14 @@ def team_history(hist: pd.DataFrame, team: str, prop: str, before) -> list:
     return list(zip(np.where(home, m[hc], m[ac]).astype(float), np.where(home, m[ac], m[hc]).astype(float)))
 
 
-def match_props(hist: pd.DataFrame, home: str, away: str, league: str, before) -> dict:
+def match_props(hist: pd.DataFrame, home: str, away: str, league: str, before, league_avgs=None) -> dict:
     """{prop: {"mu", "league_mu", "lines", "pick", "teams_known"}} para un
     partido, con lo que se sabía antes de `before`. Sin promedio de liga no
-    hay precio (no se inventa)."""
+    hay precio (no se inventa). league_avgs: {prop: (local, visitante) | None}
+    de load_league_averages para este partido (sin él, de `hist`)."""
     out = {}
     for prop, cfg in PROPS.items():
-        avgs = league_averages(hist, league, prop, before)
+        avgs = league_avgs.get(prop) if league_avgs is not None else league_averages(hist, league, prop, before)
         if avgs is None:
             continue
         m = (avgs[0] + avgs[1]) / 2.0

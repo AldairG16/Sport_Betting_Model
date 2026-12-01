@@ -146,9 +146,10 @@ def test_the_history_query_takes_the_scope(monkeypatch):
     monkeypatch.setattr(PF.pd, "read_sql", read_sql)
     PF.load_history(engine=object(), leagues=["soccer_epl"], teams=["Arsenal", "chelsea"])
     sql, params = seen[-1]
-    assert f"(league = ANY(:leagues) AND date >= CURRENT_DATE - {PF.LEAGUE_DAYS + 1})" in sql
-    assert "(LOWER(home_team) = ANY(:teams) OR LOWER(away_team) = ANY(:teams))" in sql
-    assert params == {"leagues": ["soccer_epl"], "teams": ["arsenal", "chelsea"]}
+    assert f"league = ANY(:leagues) AND date >= CURRENT_DATE - {PF.LEAGUE_DAYS + 1}" in sql
+    assert "home = ANY(:teams)" in sql and "away = ANY(:teams)" in sql
+    assert "SELECT DISTINCT id FROM" in sql                            # un partido de dos equipos, una vez
+    assert params == {"leagues": ["soccer_epl"], "teams": ["arsenal", "chelsea"], "w": PF.WINDOW}
     PF.load_history(engine=object())                                   # sin alcance: todo, como antes
     assert "ANY(" not in seen[-1][0] and seen[-1][1] is None
     PF.load_history(engine=object(), leagues=[], teams=[])             # nada que buscar

@@ -4,7 +4,7 @@
 
 Un `.exe` que corre en la PC del dueño y se abre en el navegador: **http://127.0.0.1:5050**. Es
 `dashboard/app.py` (Flask) con `dashboard/ui_es5.js`; lee la base (no escribe, salvo su consumo y el
-respaldo). Versión en `VERSION` (2.21.0 en noviembre de 2026).
+respaldo). Versión en `VERSION` (2.21.1 en diciembre de 2026).
 
 **Pestañas** (4 desde v2.20.0, 30-nov-26; antes eran 8). El dueño: "tenemos demasiadas pestañas, busca unirlas,
 compara cuáles se pueden unir y hazlo". Los nombres viejos (guardados en el navegador o en el enlace: `#dias`,

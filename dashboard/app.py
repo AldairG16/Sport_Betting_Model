@@ -816,22 +816,63 @@ def _since() -> str:
     return SINCE
 
 
-_PAST_CACHE = {"at": 0.0, "rows": None}
+_PAST_CACHE = {"at": 0.0, "rows": None, "print": None}
 PAST_TTL_S = 300          # ~5 s de consultas; "Anteriores" y "Gráficas" las comparten
+PAST_MAX_S = 1800         # con la huella igual, la copia vale hasta 30 min
+
+# La huella de todo lo que lee _load_past_rows (1-dic-26, plan gratis de Neon): la
+# copia de 5 min vencía justo cuando el dashboard se recarga solo (cada 5 min), y
+# cada recarga de "Partidos" volvía a bajar los picks, el modelo y los marcadores
+# desde septiembre (1.2 MB). Con esto la base manda una línea y solo se relee si
+# algo cambió: un resultado, un pick, un marcador de ESPN, o un partido que empezó
+# o salió de las últimas 48 h (lo único de la lista que depende de la hora).
+_PAST_PRINT_SQL = f"""
+    SELECT concat_ws(';',
+        (SELECT COUNT(*) || ',' || COALESCE(SUM(hashtextextended(m::text, 0)), 0) FROM matches m
+          WHERE date >= CAST(:s AS date) AND home_goals IS NOT NULL AND league IN {_COVERED}),
+        (SELECT COUNT(*) || ',' || COALESCE(SUM(hashtextextended(v::text, 0)), 0) FROM model_vs_sharp v
+          WHERE match_date >= CAST(:s AS date) - 2 AND skipped_at IS NULL),
+        (SELECT COUNT(*) || ',' || COALESCE(SUM(hashtextextended(p::text, 0)), 0) FROM program_picks p
+          WHERE match_date >= CAST(:s AS date) - 2),
+        (SELECT COUNT(*) || ',' || COALESCE(SUM(hashtextextended(b::text, 0)), 0) FROM bets_history b
+          WHERE match_date >= CAST(:s AS date) - 2),
+        (SELECT COUNT(*) || ',' || COALESCE(SUM(hashtextextended(l::text, 0)), 0) FROM live_scores l
+          WHERE kickoff >= CAST(:s AS date) - 2),
+        (SELECT COUNT(*) FROM program_picks WHERE match_date >= CAST(:s AS date) - 2
+            AND match_date BETWEEN NOW() - INTERVAL '48 hours' AND NOW())) AS fp
+"""
+
+
+def _past_print() -> str | None:
+    """La huella de lo de "Partidos"; None si no se pudo (entonces, la copia de 5 min)."""
+    try:
+        df = pd.read_sql(text(_PAST_PRINT_SQL), engine, params={"s": _since()})
+        return str(df.iloc[0, 0]) if not df.empty else None
+    except Exception as e:
+        app.logger.warning(f"huella de Partidos: {type(e).__name__}")
+        return None
 
 
 def _past_rows() -> list:
     """Partidos jugados desde SINCE en las ligas que analiza el programa,
-    con lo que dijo el programa, su pick y las apuestas reales (caché de 5 min).
+    con lo que dijo el programa, su pick y las apuestas reales (caché: igual
+    mientras la base no cambie, hasta 30 min; sin huella, 5 min).
     `?fresh=1` (el botón "Actualizar", v2.5.3) se la salta: si no, el botón
     podía devolver lo mismo hasta 5 min."""
     import time
     fresh = request.args.get("fresh") == "1"
-    if not fresh and _PAST_CACHE["rows"] is not None and time.time() - _PAST_CACHE["at"] < PAST_TTL_S:
+    age = time.time() - _PAST_CACHE["at"]
+    if not fresh and _PAST_CACHE["rows"] is not None and age < PAST_TTL_S:
         return _PAST_CACHE["rows"]
+    fp = _past_print() if not fresh else None
+    if (not fresh and _PAST_CACHE["rows"] is not None and fp is not None
+            and fp == _PAST_CACHE["print"] and age < PAST_MAX_S):
+        return _PAST_CACHE["rows"]
+    if fp is None:
+        fp = _past_print()                   # antes de leer: lo que cambie mientras, se relee la próxima vez
     rows = _load_past_rows()
     if rows and not g.get("partial"):        # a medias no se guarda
-        _PAST_CACHE.update(at=time.time(), rows=rows)
+        _PAST_CACHE.update(at=time.time(), rows=rows, print=fp)
     return rows
 
 

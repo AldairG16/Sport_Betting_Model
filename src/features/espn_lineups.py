@@ -255,6 +255,9 @@ def save_lineups(engine, rows: list) -> int:
                     event_id = EXCLUDED.event_id, captured_at = NOW()
                 WHERE NOT {TABLE}.completed
             """), r)
+    if any(r.get("completed") for r in rows):     # cambió el historial de titulares: perfiles de nuevo
+        from src.models.lineup_alerts import forget_profiles
+        forget_profiles()
     return len(rows)
 
 

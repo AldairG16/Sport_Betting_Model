@@ -801,22 +801,72 @@ _SNAPS_SQL = """
     FROM odds_history
     WHERE kickoff BETWEEN CAST(:a AS timestamptz) AND CAST(:b AS timestamptz) AND captured_at < kickoff
 """
+# 1-dic-26 (plan gratis de Neon): build_picks solo usa, de cada partido, la foto más
+# reciente antes de su último análisis (_snap_before con el created_at de esa fila).
+# Con esas horas (pocas: una por corrida de morning o evening) la base manda la
+# última foto de cada partido antes de cada una, no todas las de los próximos 3
+# días (2,322 filas, 0.5 MB el sábado 28-nov, en cada closing).
+_SNAPS_LATEST_SQL = (_SNAPS_SQL
+                     .replace("SELECT match, kickoff,", "SELECT DISTINCT ON (match, kickoff, x.bound) match, kickoff,", 1)
+                     .replace("FROM odds_history", "FROM odds_history CROSS JOIN unnest(CAST(:bounds AS timestamptz[])) AS x(bound)", 1)
+                     .replace("AND captured_at < kickoff", "AND captured_at < kickoff AND captured_at < x.bound", 1)
+                     + "    ORDER BY match, kickoff, x.bound, captured_at DESC\n")
 
 
-def _props_for(engine, leagues=None, teams=None):
+def analysis_times(mvs: pd.DataFrame, normalize=None) -> list:
+    """Las horas del último análisis de cada partido (la fila que usa build_picks)."""
+    if mvs.empty or "created_at" not in mvs.columns:
+        return []
+    latest = {}
+    for r in mvs.sort_values("created_at").to_dict("records"):
+        h, _, a = str(r["match"]).partition(" vs ")
+        latest[(match_key(h, a, normalize), str(r["match_date"]))] = r["created_at"]
+    return sorted({_utc(t).to_pydatetime() for t in latest.values() if t is not None and not pd.isna(t)})
+
+
+def load_snaps(engine, mvs: pd.DataFrame, now, hours: int, normalize=None) -> pd.DataFrame:
+    """Las fotos de momios que build_picks necesita para `mvs` (_SNAPS_LATEST_SQL);
+    sin horas de análisis, todas, como antes."""
+    p = {"a": now.to_pydatetime(), "b": (now + pd.Timedelta(hours=hours)).to_pydatetime()}
+    bounds = analysis_times(mvs, normalize)
+    if not bounds:
+        return pd.read_sql(text(_SNAPS_SQL), engine, params=p)
+    snaps = pd.read_sql(text(_SNAPS_LATEST_SQL), engine, params={**p, "bounds": bounds})
+    return snaps.drop_duplicates(["match", "kickoff", "captured_at"]).reset_index(drop=True)
+
+
+def _props_for(engine, leagues=None, teams=None, kickoffs=None):
     """fn(home, away, league, kickoff) → {"corners"|"cards": fn(línea)} con el
     modelo calibrado de córners y tarjetas (props_fair), lo de antes del partido.
-    leagues/teams: solo la historia que necesitan esos partidos (10-nov-26)."""
+    leagues/teams: solo la historia que necesitan esos partidos (10-nov-26).
+    kickoffs: [(liga, inicio)] de esos partidos (1-dic-26, plan gratis de Neon):
+    el promedio de cada liga sale sumado de la base (load_league_averages) y de
+    los equipos solo bajan sus últimos partidos; el resultado es el mismo. Un
+    partido que no venía en la lista pide su promedio aparte."""
     from src.models import props_fair as PF
+    naive = lambda k: pd.Timestamp(k).tz_localize(None) if pd.Timestamp(k).tzinfo else pd.Timestamp(k)
     try:
-        hist = PF.load_history(engine, leagues=leagues, teams=teams)
+        if kickoffs is None:
+            hist, avgs = PF.load_history(engine, leagues=leagues, teams=teams), None
+        else:
+            hist = PF.load_history(engine, leagues=[], teams=teams)
+            avgs = PF.load_league_averages(engine, [(lg, naive(k)) for lg, k in kickoffs])
     except Exception as e:
         log.warning(f"⚠️  Córners y tarjetas sin historia: {type(e).__name__}")
         return None
 
     def fn(home, away, league, kickoff):
-        mp = PF.match_props(hist, home, away, league, pd.Timestamp(kickoff).tz_localize(None)
-                            if pd.Timestamp(kickoff).tzinfo else pd.Timestamp(kickoff))
+        b = naive(kickoff)
+        la = None
+        if avgs is not None:
+            if league is None or (isinstance(league, float) and pd.isna(league)):
+                la = {p: None for p in PF.PROPS}
+            else:
+                key = (str(league), PF._naive(b))
+                if key not in avgs:
+                    avgs.update(PF.load_league_averages(engine, [key]))
+                la = avgs.get(key) or {p: None for p in PF.PROPS}
+        mp = PF.match_props(hist, home, away, league, b, league_avgs=la)
         return {p: (lambda line, mu=v["mu"], p=p: PF.prob_over(mu, line, PF.PROPS[p]["dispersion"]))
                 for p, v in mp.items()}
     return fn
@@ -1056,13 +1106,13 @@ def snapshot_picks(hours: int = SNAPSHOT_HOURS, engine=None) -> int:
             return 0
         up = pd.read_sql(text(_UPCOMING_SQL), engine, params={"h": hours})
         now = pd.Timestamp.now(tz="UTC")
-        snaps = pd.read_sql(text(_SNAPS_SQL), engine, params={"a": now.to_pydatetime(),
-                                                               "b": (now + pd.Timedelta(hours=hours)).to_pydatetime()})
+        snaps = load_snaps(engine, mvs, now, hours, normalize_team)
         from src.models.big_names import picks_fns
         from src.models.filter_learner import paused_regions
         form_for, groups_for = picks_fns(engine, normalize_team)
         leagues, teams = props_scope(mvs, normalize_team)
-        rows = build_picks(mvs, up, snaps, _ratio(engine), normalize_team, _props_for(engine, leagues, teams),
+        kicks = list(zip(mvs["league"], mvs["match_date"])) if "league" in mvs.columns else []
+        rows = build_picks(mvs, up, snaps, _ratio(engine), normalize_team, _props_for(engine, leagues, teams, kicks),
                            load_bias(engine),
                            _lineups_for(engine, normalize_team), paused_regions(engine),
                            form_for=form_for, groups_for=groups_for)
