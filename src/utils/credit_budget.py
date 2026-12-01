@@ -50,6 +50,12 @@ marca de ese aviso dejaba a output_checks y al watchdog en "sin créditos" todo
 el día, con 20,000. Ahora:
   - in_reset_grace: la primera hora después de la renovación no se avisa;
   - clear_stop: con el saldo de nuevo arriba del umbral se borra la marca.
+
+1-dic-26: el ritmo se mide con una semana entera (PACE_DAYS). Con 3 días, el
+1-dic midió solo viernes, sábado y domingo (27-29 nov: 596, 850 y 707; el 30
+no se mide por la renovación) y avisó "~718 por día, cruza el umbral 3.2 días
+antes de la renovación". Las dos semanas completas daban ~411 por día (~12,700
+en el mes de 20,000), y el closing ya se frena solo a lo del día (626).
 """
 
 from datetime import datetime, timedelta, timezone
@@ -69,6 +75,7 @@ CAPTURES_PER_SLOT = env_int("ODDS_API_CAPTURES_PER_SLOT", 2)
 CAPTURE_LEAD_MIN = 80          # la recarga dirigida mira hasta 80 min adelante (CLOSING_WINDOW_MIN)
 STOP_THRESHOLD = env_int("API_CREDITS_STOP_THRESHOLD", 500)   # el mismo umbral de parada de update_upcoming_matches
 HISTORY_DAYS = 14
+PACE_DAYS = 7                  # una semana: con menos, un fin de semana cuenta como si fuera todo el mes (1-dic-26)
 # minutos después de la renovación en que un saldo bajo todavía no es "sin créditos"
 RESET_GRACE_MIN = env_int("ODDS_API_RESET_GRACE_MIN", 60)
 
@@ -124,10 +131,11 @@ def day_state(previous: dict | None, remaining: int, now: datetime) -> dict:
             "history": hist}
 
 
-def credit_pace(state: dict | None, now: datetime, stop: int = STOP_THRESHOLD, last: int = 3) -> dict | None:
-    """Al ritmo de los últimos `last` días medidos, ¿cuándo cruza el saldo el
-    umbral de parada? None sin estado o con menos de 2 días medidos. El 28-oct
-    lo cruzó 3.5 días antes de la renovación y nada lo midió antes."""
+def credit_pace(state: dict | None, now: datetime, stop: int = STOP_THRESHOLD, last: int = PACE_DAYS) -> dict | None:
+    """Al ritmo de los últimos `last` días medidos (una semana, con sus días
+    entre semana y su fin de semana), ¿cuándo cruza el saldo el umbral de
+    parada? None sin estado o con menos de 2 días medidos. El 28-oct lo cruzó
+    3.5 días antes de la renovación y nada lo midió antes."""
     if not state or not isinstance(state.get("start"), int):
         return None
     days = [v["spent"] for _, v in sorted((state.get("history") or {}).items())[-last:]
