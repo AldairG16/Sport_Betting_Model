@@ -4,7 +4,7 @@
 
 Un `.exe` que corre en la PC del dueño y se abre en el navegador: **http://127.0.0.1:5050**. Es
 `dashboard/app.py` (Flask) con `dashboard/ui_es5.js`; lee la base (no escribe, salvo su consumo y el
-respaldo). Versión en `VERSION` (2.21.1 en diciembre de 2026).
+respaldo). Versión en `VERSION` (2.22.0 en diciembre de 2026).
 
 **Pestañas** (4 desde v2.20.0, 30-nov-26; antes eran 8). El dueño: "tenemos demasiadas pestañas, busca unirlas,
 compara cuáles se pueden unir y hazlo". Los nombres viejos (guardados en el navegador o en el enlace: `#dias`,
@@ -267,6 +267,13 @@ apuesta, "quién ganó de los 2", y poder abrir el partido para ver sus últimos
   - la alineación del partido: la confirmada si ya salió (±3 h del inicio); si no, la
     probable (los 11 con más titularidades en sus últimos 10 partidos con alineación);
   - los últimos 5 entre ellos.
+  - **Entre ellos completo (v2.22.0, 7-dic-26):** toda la historia de los dos (`_pair_history`: `matches` y
+    `espn_matches` de esa pareja, sin límite de fecha, ~60 filas la que más), vista desde el partido de hoy:
+    "Dortmund ganó 13, empataron 5 y Augsburg ganó 4", en casa del local, goles por partido de cada uno, más de
+    2.5, ambos anotan, dónde se han enfrentado y los últimos 5. Dice que es solo información: el pick no
+    cambia (en 133 mil partidos, lo de entre ellos ya estaba en los momios). Solo cuenta lo jugado 36 h o más
+    antes (`pair_history.GAP`): `matches.date` es la medianoche y un partido ya jugado se veía en su propio
+    "entre ellos".
   - Un 0-0 en córners es un hueco de la fuente (Liga MX 2025) y se muestra "—". Liga MX,
     MLS, Brasil y Argentina no tienen córners ni tarjetas en `matches`.
 - Los partidos abiertos siguen abiertos después del auto-refresco.

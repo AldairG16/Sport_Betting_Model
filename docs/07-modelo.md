@@ -12,7 +12,7 @@ apuesta, doble oportunidad, córners y tarjetas. Lo corre `src/pipeline/predicti
 | Pieza | Qué aporta |
 |---|---|
 | **Dixon-Coles** (`dixon_coles_model.py`, ajuste semanal en `dc_mle_fitter.py`) | Ataque y defensa de cada equipo, ventaja de local y la corrección de marcadores bajos (rho), ajustados por máxima verosimilitud con 3 años de `matches`. El 11-nov-26: 859 equipos, ventaja de local 0.21, rho -0.051 |
-| **Ensemble** (`ensemble_model.py`) | Combina Dixon-Coles con Poisson, Elo (`elo_rating.py`), xG (`xg_proxy.py`, `soccerdata_feed.py`), entre-ellos (`h2h_stats.py`) y forma (`team_form.py`). Sin Dixon-Coles confiable el pick queda "informativo" (`MIN_DC_WEIGHT`) |
+| **Ensemble** (`ensemble_model.py`) | Combina Dixon-Coles con Poisson, Elo (`elo_rating.py`), xG (`xg_proxy.py`, `soccerdata_feed.py`) y forma (`team_form.py`). Sin Dixon-Coles confiable el pick queda "informativo" (`MIN_DC_WEIGHT`). Entre ellos ya no entra (v2.22.0, abajo) |
 | **Ajustes de contexto** | Fuerza de liga (ClubElo) para partidos entre ligas, motivación de fin de temporada, congestión de partidos, clima |
 | **Córners y tarjetas** (`props_fair.py`) | Modelo calibrado aparte: promedio de la liga en el año y los últimos 20 partidos de cada equipo |
 | **Alineaciones** (`espn_lineups.py`, `lineup_alerts.py`) | Titulares habituales (70%+ de los últimos 15 partidos) y goleador; con 4+ fuera no hay 🎯 y se rehace el pick |
@@ -24,6 +24,16 @@ apuesta, doble oportunidad, córners y tarjetas. Lo corre `src/pipeline/predicti
 es bajo (~0.07-0.15) y el 🎯 depende de Pinnacle y del precio, no de la opinión del modelo. Ideas ya
 probadas que **no** funcionan: "estirar" el modelo, apostar antes de que la línea se mueva, el sesgo en
 más/menos, córners y tarjetas contra el mercado.
+
+**Entre ellos salió del modelo (7-dic-2026, v2.22.0).** Hasta entonces, el 15% de los goles esperados venía de
+los últimos 8 partidos entre los dos (`h2h_stats.py`). El dueño pidió analizar los duelos a fondo y se midió en
+133 mil partidos de 2012-26 (cuántos ganó cada uno, en qué cancha, goles, ambos anotan, quién anota, en qué
+competición, la temporada en curso; 992 combinaciones): ninguna le ganó a los momios y esa mezcla empeoraba el
+1X2 en las dos épocas (+0.33% de pérdida logarítmica; goles +0.10%). El dueño aprobó quitarla ("el 1, 2 y 3").
+En los 30 partidos de las 72 h siguientes cambiaba 2 picks para seguir y ningún 🎯; las probabilidades se movían
+0.1 a 0.2 puntos en promedio (1.9 el que más). Lo de entre ellos queda como información (dashboard y Telegram,
+`src/features/pair_history.py`) y se vigila cada semana (`h2h_watch.py`, [09](09-aprendizaje.md)).
+`h2h_stats.py` sigue para el analista de antes del partido y `retro_validate.py`.
 
 <!-- detalle movido de OPERACION.md -->
 

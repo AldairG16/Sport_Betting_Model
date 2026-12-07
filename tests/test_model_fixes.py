@@ -85,14 +85,14 @@ def test_dc_weight_follows_three_years_of_history():
 
 def _lambdas(monkeypatch, counts, form_matches=8):
     import src.pipeline.prediction_pipeline as pp
-    for name in ("get_h2h_stats", "get_team_corners", "get_team_shots", "get_team_cards"):
+    for name in ("get_team_corners", "get_team_shots", "get_team_cards"):
         monkeypatch.setattr(pp, name, lambda *a, **k: None)
     monkeypatch.setattr(pp, "get_weather_multiplier", lambda *a, **k: 1.0)
     monkeypatch.setattr(pp, "get_dc_lambdas", lambda h, a, is_neutral=False: (3.0, 0.5))
     form = {"matches": form_matches, "attack_rating": 1.35, "defense_rating": 1.35}
     T = SimpleNamespace(home="real madrid", away="leipzig", home_form=form, away_form=form,
                         home_attack=1.35, home_defense=1.35, away_attack=1.35, away_defense=1.35,
-                        HOME_ADVANTAGE=1.2, TEMPO=1.0, H2H_WEIGHT=0.15)
+                        HOME_ADVANTAGE=1.2, TEMPO=1.0)
     ctx = SimpleNamespace(mle_fresh=True, hist_counts=counts)
     row = pd.Series({"sport_key": "soccer_uefa_champs_league", "league": "soccer_uefa_champs_league"})
     from collections import Counter
@@ -112,6 +112,20 @@ def test_short_history_keeps_the_form(monkeypatch):
 
 def test_without_counts_the_weight_falls_back_to_the_form_window(monkeypatch):
     assert _lambdas(monkeypatch, None, form_matches=8).mle_w == 0.25
+
+
+def test_head_to_head_no_longer_moves_the_expected_goals(monkeypatch):
+    # 7-dic-26 (v2.22.0, el dueño aprobó quitarlo): el 15% de goles de entre ellos empeoraba el 1X2 en 133 mil
+    # partidos. Unos duelos de 9-0 no deben mover los goles esperados del partido.
+    import src.features.h2h_stats as H2H
+    import src.pipeline.prediction_pipeline as pp
+    counts = {"real madrid": 140, "leipzig": 135}
+    plain = _lambdas(monkeypatch, counts)
+    crazy = lambda *a, **k: {"h2h_home_goals": 9.0, "h2h_away_goals": 0.0, "h2h_matches": 8}
+    monkeypatch.setattr(H2H, "get_h2h_stats", crazy)
+    monkeypatch.setattr(pp, "get_h2h_stats", crazy, raising=False)        # por si alguien lo vuelve a importar
+    L = _lambdas(monkeypatch, counts)
+    assert (L.lambda_home, L.lambda_away) == (plain.lambda_home, plain.lambda_away)
 
 
 # ============================================================

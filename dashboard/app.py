@@ -703,7 +703,7 @@ def api_picks():
 def api_match():
     """Partido abierto (v1.10.0): los últimos 5 de cada equipo con marcador,
     goles, córners, tarjetas y su once; la alineación del partido y los
-    últimos 5 entre ellos. ?home=&away= con los nombres canónicos y
+    últimos 5 entre ellos, con el resumen de toda su historia (v2.22.0). ?home=&away= con los nombres canónicos y
     ?date= la hora del partido (cuenta lo anterior a ella)."""
     from dashboard import match_detail as _md
     home = (request.args.get("home") or "").strip().lower()
@@ -739,7 +739,8 @@ def api_match():
         FROM live_scores WHERE status = 'final' AND (home IN (:h, :a) OR away IN (:h, :a)) AND kickoff < :d
           AND kickoff >= CAST(:d AS timestamptz) - INTERVAL '400 days'
     """, p, optional=True)
-    detail = _md.match_detail(matches, lineups, home, away, when, extra, fill)
+    pair, pair_extra = _pair_history(p)
+    detail = _md.match_detail(matches, lineups, home, away, when, extra, fill, pair, pair_extra)
     view = _market_view(home, away, when)
     angle = _md.goals_angle(detail, view["markets"])
     if angle:
@@ -789,6 +790,31 @@ def _market_view(home: str, away: str, when) -> dict:
                ORDER BY picked_at DESC NULLS LAST LIMIT 1""", {"m": f"{home} vs {away}", "k": kick.to_pydatetime()})
     return {"markets": _pp.market_view(r, u, bias=_pp.load_bias()),
             "picked": (pk.iloc[0]["market"] if not pk.empty else None)}
+
+
+def _pair_history(p: dict) -> tuple:
+    """Todos los partidos entre los dos, de liga (matches) y de copa (espn_matches), sin límite de fecha
+    (v2.22.0, "Entre ellos"). Solo lo jugado 36 h o más antes del partido: `matches.date` es la medianoche y
+    un partido ya jugado se contaba en su propio historial (pair_history.GAP). Pocas filas (~60 la pareja
+    con más)."""
+    from src.features.pair_history import GAP
+    q = {**p, "c": (pd.Timestamp(p["d"]) - GAP).to_pydatetime()}
+    pair = _q("""
+        SELECT date, league, LOWER(home_team) AS h, LOWER(away_team) AS a, home_goals, away_goals,
+               home_corners, away_corners
+        FROM matches
+        WHERE ((LOWER(home_team) = :h AND LOWER(away_team) = :a) OR (LOWER(home_team) = :a AND LOWER(away_team) = :h))
+          AND home_goals IS NOT NULL AND date < :c
+        ORDER BY date DESC
+    """, q)
+    cups = _q("""
+        SELECT kickoff AS date, competition AS league, kind, home AS h, away AS a, home_goals, away_goals,
+               home_corners, away_corners, home_cards, away_cards
+        FROM espn_matches
+        WHERE ((home = :h AND away = :a) OR (home = :a AND away = :h)) AND kickoff < :c
+        ORDER BY kickoff DESC
+    """, q, optional=True)
+    return pair, cups
 
 
 def _espn_history(p: dict) -> pd.DataFrame:

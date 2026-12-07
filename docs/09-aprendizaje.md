@@ -21,6 +21,7 @@ porque las corridas de GitHub no guardan nada.
 | Sesgo por lado | `side_bias.py` | La corrección que le falta al modelo por lado (local, empate, visitante), por región y en goles |
 | Filtros aprendidos | `filter_learner.py` | Qué regiones pausan el 🎯 (América desde el 3-nov; se quita solo cuando deje de perder). Desde el 6-nov no cambia ningún 🎯: América no tiene ligas con 🎯 |
 | Supuestos del 🎯 | `favourite_watch.py` | No decide nada: mide con todos los muy favoritos analizados (con pick o sin él) si siguen ganando más de lo que dice Pinnacle y cada cuánto paga el pago anticipado. Avisa si el veredicto cambia |
+| Entre ellos | `h2h_watch.py` | No decide nada: si alguna señal de los duelos entre los dos equipos empieza a ganarle a las casas. Avisa solo si una pasa a "a favor" |
 | Grandes de nombre | `big_names.py` | No decide nada: qué equipos son los grandes de su liga y cómo vienen. De ahí sale el aviso "viene mal" de cada pick; la vigilancia y el buscador lo miden |
 | Evidencia de reglas | `rule_evidence.py` | Si las reglas a mano tienen evidencia contra resultados reales |
 | Referencia Pinnacle | `sharp_reference.py` | Si hay ventaja real contra el cierre de Pinnacle |
@@ -383,6 +384,42 @@ puede medir cada semana es si se siguen cumpliendo las dos cosas en que descansa
 | La curva "Pinnacle → real" aprendida con 2012-23 | Le gana al precio de Pinnacle en 2023-26 (z +3.6; con suerte y racha, +4.4). Pero la ventaja es un escalón en 70, no una curva: 60-65 +1.5, 65-70 +1.3, 70-75 +4.0, 75-80 +3.2, 80+ +2.9 |
 | Dar el 🎯 por "precio corregido" (curva × momio + pago anticipado ≥ 0, 1 o 2%) | **Descartado**: +1.9 y +3.7 en las dos primeras épocas, −0.7 ± 3.0 en 2023-26. Las bandas simples aguantaron |
 | Pago anticipado por banda (ESPN 2019-26, fuera de América) | Rescata 1.8 de cada 100 en 65-70 y 0.9 en 70+: vale ~2.5% en 65-70 y ~1.2% en 70+ |
+
+### Entre ellos, vigilado (`src/models/h2h_watch.py`, 7-dic-2026, v2.22.0)
+
+El dueño: "necesito que aprendas a analizar encuentros entre rivales, cómo les va con ciertos equipos, cantidad de
+goles que hay cada vez que se enfrentan, quién anota goles cuando se enfrentan, cómo les va de visitante o de
+local … revisa todas las combinaciones, en qué campeonato se enfrentan". Se midió en 133 mil partidos (2012-26):
+992 combinaciones de entre ellos contra lo que decían las casas, separando favorito, liga y época (descubrir en
+2012-19, confirmar en 2020-26). Salieron 2 de 992 con |z| ≥ 2.5 (por azar se esperaban ~12) y ninguna se
+confirmó. Los "verdugos" (el que siempre le anota a un rival) anotan lo que su nivel dice (258 contra 266.7); la
+cancha de cada pareja no se repite de una temporada a otra (correlación 0.01). El dueño aprobó (1) quitar la
+mezcla del modelo ([07](07-modelo.md)), (2) mostrarlo como información ([10](10-dashboard.md),
+[11](11-telegram.md)) y (3) vigilarlo cada semana:
+
+| Señal | Qué se apuesta | En el historial: salió / decían las casas | Al momio promedio |
+|---|---|---|---|
+| El que domina (60+ de cada 100 de 5+ duelos) | a que gana | 52.3 / 50.9 (20,301) | −3.6 por cada 100 |
+| La bestia negra (no favorito <35 que ganó la mitad de 4+) | a que gana | 25.5 / 26.4 (14,132) | −11.7 |
+| La maldición (favorito 60+ que ganó ≤25 de cada 100 de 4+) | a que no gana | 31.5 / 34.4 (1,286) | −18.9 |
+| Duelos goleadores (3.25+ goles por partido en 4+) | más de 2.5 | 55.9 / 55.5 (9,991) | −5.3 |
+| Duelos cerrados (2 o menos en 4+) | menos de 2.5 | 54.3 / 54.5 (10,155) | −6.2 |
+
+El que domina gana algo más de lo que dice Pinnacle porque casi siempre es el favorito (los favoritos ganan de
+más, [08](08-picks-y-parlays.md)); al precio promedio pierde. La maldición es al revés de lo que dice su nombre.
+
+- **Lo que mide el weekly** (paso "Entre ellos (vigilancia)"): los partidos de `model_vs_sharp` ya jugados desde
+  el 26-sep con 4+ duelos antes (36 h o más antes del partido), con su resultado de `matches`. Cada señal:
+  cuántos salieron contra lo que decían las casas (Pinnacle en 1X2, el mercado sin margen en goles) y cuánto
+  deja apostando 50 a cada uno al momio promedio (`odds_history`, última foto antes del partido). La consulta
+  suma en la base (un renglón por partido, ~1,200 el 7-dic, 5 s).
+- **Veredicto:** con 100+ partidos, "a favor" si sale más de lo que decían las casas y deja dinero al momio
+  promedio, los dos con z ≥ 2.58 (cinco señales a la vez). Telegram solo cuando una pasa a "a favor"; el
+  reporte semanal trae el bloque "🤝 ENTRE ELLOS (solo se mide)" cada semana. No toca ningún pick.
+- **Primera corrida (7-dic, sin guardar):** 1,184 partidos. El que domina 281 (salió 60 de cada 100, decían 57;
+  −618 pesos apostando 50), bestia negra 138 (23 contra 26; −406), maldición 22 (23 contra 32; −437), goleadores
+  149 (64 contra 64; −554), cerrados 104 (49 contra 50; −299). Ninguna le gana a las casas.
+- El chequeo diario avisa si deja de correr (`WEEKLY_KEYS`, 9 días).
 
 ### Los grandes de nombre que vienen mal (`src/models/big_names.py`, 13-nov-2026)
 

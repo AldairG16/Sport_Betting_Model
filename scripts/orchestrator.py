@@ -1054,6 +1054,20 @@ def step_favourite_watch():
         send_message(format_report(state, previous, html=True))
 
 
+def step_h2h_watch():
+    """Entre ellos, vigilado (src/models/h2h_watch.py, v2.22.0, 7-dic-26): si alguna señal de los duelos
+    ("el que domina", "bestia negra", "maldición", duelos goleadores o cerrados) empieza a ganarle a las casas
+    con los partidos que el programa analizó. Solo mide: no cambia ningún pick. Telegram solo cuando una pasa
+    a "a favor"; cada semana sale en el reporte."""
+    from src.models.h2h_watch import alert_text, changed, load_h2h_watch, run_h2h_watch
+    previous = load_h2h_watch()
+    state = run_h2h_watch(verbose=True)
+    news = changed(previous, state)
+    if news:
+        from scripts.notify_telegram import send_message
+        send_message(alert_text(state, news))
+
+
 def step_timing_learning():
     """¿A qué hora se sostiene la ventaja contra Pinnacle? Bloquea para dinero
     real el horario que pierde contra el cierre (src/models/timing_learner.py).
@@ -1337,6 +1351,7 @@ def run_weekly(logger: Logger):
     run_step(logger, "Evidencia de reglas",      step_rule_evidence)
     run_step(logger, "Filtros aprendidos",       step_filter_learning)
     run_step(logger, "Supuestos del 🎯 (favoritos)", step_favourite_watch, skip_at="esencial")
+    run_step(logger, "Entre ellos (vigilancia)", step_h2h_watch, skip_at="esencial")
     run_step(logger, "Referencia Pinnacle",      step_sharp_reference)
     run_step(logger, "Horario de apuesta",       step_timing_learning)
     run_step(logger, "Refresh CLV cache",        step_refresh_clv_cache)   # Mejora #14

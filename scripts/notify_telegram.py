@@ -895,6 +895,12 @@ def send_weekly_report():
     # ── ¿Los cambios de pick con la alineación ayudan o estorban? (v2.8.0) ──
     from src.models import lineup_changes
     lines += lineup_changes.weekly_lines(engine)
+    # ── Entre ellos, vigilado (v2.22.0): lo guardó el paso del weekly; el reporte solo lo lee ──
+    try:
+        from src.models import h2h_watch
+        lines += h2h_watch.weekly_lines(h2h_watch.load_h2h_watch())
+    except Exception as e:                        # el bloque nunca tumba el reporte semanal
+        log.error(f"❌ Entre ellos en el reporte: {type(e).__name__}: {str(e)[:160]}")
     lines.append("<i>Apuesta con responsabilidad.</i>")
 
     msg = "\n".join(lines)

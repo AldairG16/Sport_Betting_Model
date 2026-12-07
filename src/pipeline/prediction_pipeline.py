@@ -77,7 +77,6 @@ def _has_coverage(league: str, market_kind: str) -> bool:
 from src.features.elo_rating import compute_elo
 from src.features.team_form import get_team_form, KALMAN_BASELINE
 from src.features.xg_proxy import get_team_xg, leagues_with_shots
-from src.features.h2h_stats import get_h2h_stats
 from src.features.league_calibration import get_lambda_multipliers
 from src.utils.team_normalizer import normalize_team
 
@@ -759,7 +758,6 @@ def _stage_team_strengths(row, stats):
         _row_league_of(row)
     )
     XG_WEIGHT  = 0.40   # 40% xG proxy, 60% goals-based form
-    H2H_WEIGHT = 0.15   # 15% H2H histórico sobre lambdas finales
 
     home_attack  = home_form.get("attack_rating", 1.0)
     home_defense = home_form.get("defense_rating", 1.0)
@@ -871,7 +869,7 @@ def _stage_team_strengths(row, stats):
         home_form=home_form, away_form=away_form,
         home_attack=home_attack, home_defense=home_defense,
         away_attack=away_attack, away_defense=away_defense,
-        HOME_ADVANTAGE=HOME_ADVANTAGE, TEMPO=TEMPO, H2H_WEIGHT=H2H_WEIGHT,
+        HOME_ADVANTAGE=HOME_ADVANTAGE, TEMPO=TEMPO,
         confidence=confidence, home_xg=home_xg, away_xg=away_xg, xg_source=_xg_source,
         home_cong=home_cong, away_cong=away_cong,
         home_motiv=home_motiv, away_motiv=away_motiv,
@@ -880,7 +878,7 @@ def _stage_team_strengths(row, stats):
 
 
 def _stage_lambdas(row, T, ctx, stats):
-    """Etapa 2 — goles esperados (λ): reparto por liga, H2H, córners/tiros/tarjetas, clima, DC-MLE, tope."""
+    """Etapa 2 — goles esperados (λ): reparto por liga, córners/tiros/tarjetas, clima, DC-MLE, tope."""
     home = T.home
     away = T.away
     home_form = T.home_form
@@ -891,7 +889,6 @@ def _stage_lambdas(row, T, ctx, stats):
     away_defense = T.away_defense
     HOME_ADVANTAGE = T.HOME_ADVANTAGE
     TEMPO = T.TEMPO
-    H2H_WEIGHT = T.H2H_WEIGHT
     mle_fresh = ctx.mle_fresh
 
     # =========================
@@ -913,18 +910,12 @@ def _stage_lambdas(row, T, ctx, stats):
         HOME_ADVANTAGE, TEMPO,
     )
 
-    # =========================
-    # H2H ADJUSTMENT
-    # =========================
-    # Blend 15% de los goles históricos directos sobre los lambdas finales
-    # Captura dinámicas específicas del enfrentamiento (derbies, estilos)
-
-    h2h = get_h2h_stats(home, away)
-
-    if h2h:
-        lambda_home = lambda_home * (1 - H2H_WEIGHT) + h2h["h2h_home_goals"] * H2H_WEIGHT
-        lambda_away = lambda_away * (1 - H2H_WEIGHT) + h2h["h2h_away_goals"] * H2H_WEIGHT
-        stats['h2h_used'] += 1
+    # Sin mezcla de entre ellos (7-dic-26, el dueño aprobó quitarla). Antes: 15% de los goles de los últimos 8
+    # duelos sobre los lambdas. En 133 mil partidos (2012-26) empeoraba el 1X2 en las dos épocas (+0.33% de
+    # pérdida logarítmica; goles +0.10%) y ninguna de 992 combinaciones de entre ellos le ganó al mercado. En
+    # los 30 partidos de las 72 h siguientes cambiaba 2 picks para seguir y ningún 🎯. Lo de entre ellos queda
+    # como información (dashboard y Telegram, src/features/pair_history.py) y se vigila cada semana
+    # (src/models/h2h_watch.py).
 
     # =========================
     # CORNERS MODEL
@@ -1101,7 +1092,7 @@ def _stage_lambdas(row, T, ctx, stats):
     dc_ok = (not mle_fresh) or _w_from_form or _mle_w >= MIN_DC_WEIGHT
 
     return SimpleNamespace(
-        lambda_home=lambda_home, lambda_away=lambda_away, h2h=h2h,
+        lambda_home=lambda_home, lambda_away=lambda_away,
         weather_mult=weather_mult, mle_w=_mle_w, dc_ok=dc_ok, league_gap=league_gap,
         corners_prediction=corners_prediction,
         corners_confidence_delta=corners_confidence_delta,
@@ -2256,7 +2247,6 @@ def _stage_select_bets(bets, row, ctx, T, L, M, F, C, model_deviation, stats=Non
     _xg_source = T.xg_source
     lambda_home = L.lambda_home
     lambda_away = L.lambda_away
-    h2h = L.h2h
     weather_mult = L.weather_mult
     _mle_w = L.mle_w
     corners_prediction = L.corners_prediction
@@ -2575,7 +2565,6 @@ def _stage_select_bets(bets, row, ctx, T, L, M, F, C, model_deviation, stats=Non
                                   (getattr(M, "side_bias_shift", None) or {}).items()},
                 },
                 "signals": {
-                    "h2h_used": bool(h2h),
                     "xg_used": bool(home_xg and away_xg),
                     "motivation": [home_motiv, away_motiv],
                     "rest_days": [home_cong.get("days_rest"), away_cong.get("days_rest")],
@@ -3172,7 +3161,6 @@ def run_prediction_pipeline(dry_run: bool = False):
     print("Fallback usados:    ", stats['fallback_used'])
     print("Ligas con tiros:    ", stats['with_shots'])
     print("xG proxy usado:     ", stats['xg_used'])
-    print("H2H usado:          ", stats['h2h_used'])
     print("Corners model:      ", stats['corners_used'])
     print("Shots model:        ", stats['shots_used'])
     print("Fatiga detectada:   ", stats['fatigued_teams'])
@@ -3276,7 +3264,7 @@ def run_prediction_pipeline(dry_run: bool = False):
         # para la auditoría del sistema (scripts/system_audit.py)
         try:
             from src.utils.model_state import save_state
-            keys = ("evaluated", "h2h_used", "xg_used", "corners_used", "shots_used", "with_shots", "big5",
+            keys = ("evaluated", "xg_used", "corners_used", "shots_used", "with_shots", "big5",
                     "xg_real_big5", "xg_real_expired", "no_dc", "thin_history", "skipped_no_odds", "clubelo")
             save_state("pipeline_coverage", {**{k: int(stats.get(k, 0)) for k in keys},
                                              "problems": coverage_problems,

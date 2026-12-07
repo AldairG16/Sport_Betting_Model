@@ -5,8 +5,8 @@
    "market": "home_win",
    "league": "soccer_germany_bundesliga",
    "odds": 1.65,
-   "probability": 0.678025,
-   "edge": 0.071964,
+   "probability": 0.678047,
+   "edge": 0.071987,
    "stake": 1.23
   },
   {
@@ -32,8 +32,8 @@
    "market": "home_win",
    "league": "soccer_belgium_first_div",
    "odds": 1.8,
-   "probability": 0.641788,
-   "edge": 0.086233,
+   "probability": 0.641855,
+   "edge": 0.0863,
    "stake": 0.6
   },
   {
@@ -41,8 +41,8 @@
    "market": "home_win",
    "league": "soccer_portugal_primeira_liga",
    "odds": 1.8,
-   "probability": 0.62982,
-   "edge": 0.074264,
+   "probability": 0.628069,
+   "edge": 0.072513,
    "stake": 1.23
   },
   {
@@ -50,8 +50,8 @@
    "market": "home_win",
    "league": "soccer_brazil_campeonato",
    "odds": 1.95,
-   "probability": 0.562831,
-   "edge": 0.050011,
+   "probability": 0.562898,
+   "edge": 0.050078,
    "stake": 0.6
   }
  ],
@@ -59,11 +59,11 @@
   {
    "match": "alpha vs kappa",
    "market": "away_win",
-   "p_final": 0.143134,
+   "p_final": 0.143204,
    "p_ref": 0.204383,
-   "deviation": -0.121483,
+   "deviation": -0.121258,
    "odds": 4.6,
-   "edge_market": -0.074257
+   "edge_market": -0.074188
   },
   {
    "match": "alpha vs kappa",
@@ -86,38 +86,38 @@
   {
    "match": "alpha vs kappa",
    "market": "dnb_away",
-   "p_final": 0.207117,
+   "p_final": 0.207215,
    "p_ref": 0.281181,
-   "deviation": -0.18138,
+   "deviation": -0.181086,
    "odds": 3.556,
-   "edge_market": -0.074098
+   "edge_market": -0.074
   },
   {
    "match": "alpha vs kappa",
    "market": "dnb_home",
-   "p_final": 0.832303,
+   "p_final": 0.8322,
    "p_ref": 0.718819,
-   "deviation": 0.18138,
+   "deviation": 0.181086,
    "odds": 1.391,
-   "edge_market": 0.113395
+   "edge_market": 0.113292
   },
   {
    "match": "alpha vs kappa",
    "market": "draw",
-   "p_final": 0.217383,
+   "p_final": 0.217444,
    "p_ref": 0.25667,
-   "deviation": -0.08733,
+   "deviation": -0.08715,
    "odds": 3.7,
-   "edge_market": -0.052887
+   "edge_market": -0.052826
   },
   {
    "match": "alpha vs kappa",
    "market": "home_win",
-   "p_final": 0.651376,
+   "p_final": 0.65122,
    "p_ref": 0.538947,
-   "deviation": 0.208813,
+   "deviation": 0.208393,
    "odds": 1.8,
-   "edge_market": 0.095821
+   "edge_market": 0.095664
   },
   {
    "match": "alpha vs kappa",
@@ -140,11 +140,11 @@
   {
    "match": "eqa vs eqb",
    "market": "away_win",
-   "p_final": 0.286654,
+   "p_final": 0.28653,
    "p_ref": 0.314622,
-   "deviation": -0.041887,
+   "deviation": -0.042247,
    "odds": 3.0,
-   "edge_market": -0.046679
+   "edge_market": -0.046803
   },
   {
    "match": "eqa vs eqb",
@@ -167,29 +167,29 @@
   {
    "match": "eqa vs eqb",
    "market": "dnb_away",
-   "p_final": 0.449539,
+   "p_final": 0.449353,
    "p_ref": 0.464312,
-   "deviation": -0.068336,
+   "deviation": -0.068858,
    "odds": 2.154,
-   "edge_market": -0.014713
+   "edge_market": -0.0149
   },
   {
    "match": "eqa vs eqb",
    "market": "dnb_home",
-   "p_final": 0.593169,
+   "p_final": 0.593363,
    "p_ref": 0.535688,
-   "deviation": 0.068336,
+   "deviation": 0.068858,
    "odds": 1.867,
-   "edge_market": 0.057551
+   "edge_market": 0.057745
   },
   {
    "match": "eqa vs eqb",
    "market": "home_win",
-   "p_final": 0.378455,
+   "p_final": 0.378582,
    "p_ref": 0.365186,
-   "deviation": 0.050844,
+   "deviation": 0.051204,
    "odds": 2.6,
-   "edge_market": -0.006161
+   "edge_market": -0.006033
   },
   {
    "match": "eqa vs eqb",
@@ -212,38 +212,38 @@
   {
    "match": "gamma vs kappa",
    "market": "away_win",
-   "p_final": 0.173764,
+   "p_final": 0.173791,
    "p_ref": 0.204383,
-   "deviation": -0.022518,
+   "deviation": -0.022428,
    "odds": 4.6,
-   "edge_market": -0.043628
+   "edge_market": -0.0436
   },
   {
    "match": "gamma vs kappa",
    "market": "dnb_away",
-   "p_final": 0.254225,
+   "p_final": 0.254332,
    "p_ref": 0.281181,
-   "deviation": -0.039911,
+   "deviation": -0.03959,
    "odds": 3.556,
-   "edge_market": -0.02699
+   "edge_market": -0.026883
   },
   {
    "match": "gamma vs kappa",
    "market": "dnb_home",
-   "p_final": 0.782788,
+   "p_final": 0.782676,
    "p_ref": 0.718819,
-   "deviation": 0.039911,
+   "deviation": 0.03959,
    "odds": 1.391,
-   "edge_market": 0.063881
+   "edge_market": 0.063769
   },
   {
    "match": "gamma vs kappa",
    "market": "home_win",
-   "p_final": 0.585876,
+   "p_final": 0.585608,
    "p_ref": 0.538947,
-   "deviation": 0.032973,
+   "deviation": 0.032253,
    "odds": 1.8,
-   "edge_market": 0.03032
+   "edge_market": 0.030052
   },
   {
    "match": "gamma vs kappa",
@@ -266,11 +266,11 @@
   {
    "match": "iota vs beta",
    "market": "away_win",
-   "p_final": 0.123953,
+   "p_final": 0.12391,
    "p_ref": 0.1731,
-   "deviation": -0.069345,
+   "deviation": -0.069495,
    "odds": 5.4,
-   "edge_market": -0.061232
+   "edge_market": -0.061276
   },
   {
    "match": "iota vs beta",
@@ -329,56 +329,56 @@
   {
    "match": "iota vs beta",
    "market": "dc_1x",
-   "p_final": 0.734366,
+   "p_final": 0.734417,
    "p_ref": 0.847458,
-   "deviation": 0.048787,
+   "deviation": 0.048922,
    "odds": 1.18,
-   "edge_market": -0.113092
+   "edge_market": -0.113041
   },
   {
    "match": "iota vs beta",
    "market": "dc_x2",
-   "p_final": 0.311943,
+   "p_final": 0.311916,
    "p_ref": 0.384615,
-   "deviation": -0.09333,
+   "deviation": -0.093405,
    "odds": 2.6,
-   "edge_market": -0.072673
+   "edge_market": -0.0727
   },
   {
    "match": "iota vs beta",
    "market": "dnb_away",
-   "p_final": 0.178215,
+   "p_final": 0.178161,
    "p_ref": 0.234092,
-   "deviation": -0.106389,
+   "deviation": -0.106559,
    "odds": 4.273,
-   "edge_market": -0.055812
+   "edge_market": -0.055866
   },
   {
    "match": "iota vs beta",
    "market": "dnb_home",
-   "p_final": 0.853144,
+   "p_final": 0.853204,
    "p_ref": 0.765908,
-   "deviation": 0.106389,
+   "deviation": 0.106559,
    "odds": 1.306,
-   "edge_market": 0.087447
+   "edge_market": 0.087507
   },
   {
    "match": "iota vs beta",
    "market": "draw",
-   "p_final": 0.208516,
+   "p_final": 0.208541,
    "p_ref": 0.237208,
-   "deviation": -0.049678,
+   "deviation": -0.049603,
    "odds": 4.0,
-   "edge_market": -0.041484
+   "edge_market": -0.041459
   },
   {
    "match": "iota vs beta",
    "market": "home_win",
-   "p_final": 0.678025,
+   "p_final": 0.678047,
    "p_ref": 0.589692,
-   "deviation": 0.119023,
+   "deviation": 0.119083,
    "odds": 1.65,
-   "edge_market": 0.071964
+   "edge_market": 0.071987
   },
   {
    "match": "iota vs beta",
@@ -590,11 +590,11 @@
   {
    "match": "phi vs khi",
    "market": "away_win",
-   "p_final": 0.146469,
+   "p_final": 0.146404,
    "p_ref": 0.204383,
-   "deviation": -0.110708,
+   "deviation": -0.110918,
    "odds": 4.6,
-   "edge_market": -0.070922
+   "edge_market": -0.070987
   },
   {
    "match": "phi vs khi",
@@ -617,38 +617,38 @@
   {
    "match": "phi vs khi",
    "market": "dnb_away",
-   "p_final": 0.212126,
+   "p_final": 0.212041,
    "p_ref": 0.281181,
-   "deviation": -0.16634,
+   "deviation": -0.166593,
    "odds": 3.556,
-   "edge_market": -0.069089
+   "edge_market": -0.069174
   },
   {
    "match": "phi vs khi",
    "market": "dnb_home",
-   "p_final": 0.827038,
+   "p_final": 0.827127,
    "p_ref": 0.718819,
-   "deviation": 0.16634,
+   "deviation": 0.166593,
    "odds": 1.391,
-   "edge_market": 0.108131
+   "edge_market": 0.10822
   },
   {
    "match": "phi vs khi",
    "market": "draw",
-   "p_final": 0.222424,
+   "p_final": 0.222429,
    "p_ref": 0.25667,
-   "deviation": -0.07235,
+   "deviation": -0.072335,
    "odds": 3.7,
-   "edge_market": -0.047846
+   "edge_market": -0.047841
   },
   {
    "match": "phi vs khi",
    "market": "home_win",
-   "p_final": 0.641788,
+   "p_final": 0.641855,
    "p_ref": 0.538947,
-   "deviation": 0.183073,
+   "deviation": 0.183253,
    "odds": 1.8,
-   "edge_market": 0.086233
+   "edge_market": 0.0863
   },
   {
    "match": "phi vs khi",
@@ -689,74 +689,74 @@
   {
    "match": "rho vs sig",
    "market": "away_win",
-   "p_final": 0.151877,
+   "p_final": 0.152619,
    "p_ref": 0.204383,
-   "deviation": -0.093233,
+   "deviation": -0.090838,
    "odds": 4.6,
-   "edge_market": -0.065514
+   "edge_market": -0.064773
   },
   {
    "match": "rho vs sig",
    "market": "btts",
-   "p_final": 0.474268,
+   "p_final": 0.475302,
    "p_ref": 0.467532,
-   "deviation": -0.022955,
+   "deviation": -0.020093,
    "odds": 2.05,
-   "edge_market": -0.013537
+   "edge_market": -0.012503
   },
   {
    "match": "rho vs sig",
    "market": "btts_no",
-   "p_final": 0.563666,
+   "p_final": 0.562621,
    "p_ref": 0.532468,
-   "deviation": 0.022955,
+   "deviation": 0.020093,
    "odds": 1.8,
-   "edge_market": 0.008111
+   "edge_market": 0.007066
   },
   {
    "match": "rho vs sig",
    "market": "dnb_away",
-   "p_final": 0.22009,
+   "p_final": 0.221221,
    "p_ref": 0.281181,
-   "deviation": -0.142423,
+   "deviation": -0.139024,
    "odds": 3.556,
-   "edge_market": -0.061125
+   "edge_market": -0.059993
   },
   {
    "match": "rho vs sig",
    "market": "dnb_home",
-   "p_final": 0.818668,
+   "p_final": 0.817478,
    "p_ref": 0.718819,
-   "deviation": 0.142423,
+   "deviation": 0.139024,
    "odds": 1.391,
-   "edge_market": 0.09976
+   "edge_market": 0.098571
   },
   {
    "match": "rho vs sig",
    "market": "draw",
-   "p_final": 0.227322,
+   "p_final": 0.228126,
    "p_ref": 0.25667,
-   "deviation": -0.057795,
+   "deviation": -0.055405,
    "odds": 3.7,
-   "edge_market": -0.042948
+   "edge_market": -0.042144
   },
   {
    "match": "rho vs sig",
    "market": "home_win",
-   "p_final": 0.62982,
+   "p_final": 0.628069,
    "p_ref": 0.538947,
-   "deviation": 0.150943,
+   "deviation": 0.146243,
    "odds": 1.8,
-   "edge_market": 0.074264
+   "edge_market": 0.072513
   },
   {
    "match": "tau vs ups",
    "market": "away_win",
-   "p_final": 0.194383,
+   "p_final": 0.194573,
    "p_ref": 0.244484,
-   "deviation": -0.100884,
+   "deviation": -0.100299,
    "odds": 3.9,
-   "edge_market": -0.062027
+   "edge_market": -0.061837
   },
   {
    "match": "tau vs ups",
@@ -779,47 +779,47 @@
   {
    "match": "tau vs ups",
    "market": "dnb_away",
-   "p_final": 0.286997,
+   "p_final": 0.28718,
    "p_ref": 0.344625,
-   "deviation": -0.159239,
+   "deviation": -0.158714,
    "odds": 2.902,
-   "edge_market": -0.057593
+   "edge_market": -0.05741
   },
   {
    "match": "tau vs ups",
    "market": "dnb_home",
-   "p_final": 0.761109,
+   "p_final": 0.760925,
    "p_ref": 0.655375,
-   "deviation": 0.159239,
+   "deviation": 0.158714,
    "odds": 1.526,
-   "edge_market": 0.105801
+   "edge_market": 0.105617
   },
   {
    "match": "tau vs ups",
    "market": "draw",
-   "p_final": 0.255337,
+   "p_final": 0.25501,
    "p_ref": 0.281826,
-   "deviation": -0.056426,
+   "deviation": -0.057386,
    "odds": 3.4,
-   "edge_market": -0.03878
+   "edge_market": -0.039108
   },
   {
    "match": "tau vs ups",
    "market": "home_win",
-   "p_final": 0.554242,
+   "p_final": 0.554379,
    "p_ref": 0.47369,
-   "deviation": 0.15731,
+   "deviation": 0.157685,
    "odds": 2.05,
-   "edge_market": 0.066437
+   "edge_market": 0.066574
   },
   {
    "match": "wca vs wcb",
    "market": "away_win",
-   "p_final": 0.127647,
+   "p_final": 0.127621,
    "p_ref": 0.179435,
-   "deviation": -0.08143,
+   "deviation": -0.08152,
    "odds": 5.2,
-   "edge_market": -0.06466
+   "edge_market": -0.064687
   },
   {
    "match": "wca vs wcb",
@@ -842,83 +842,83 @@
   {
    "match": "wca vs wcb",
    "market": "dnb_away",
-   "p_final": 0.186169,
+   "p_final": 0.186111,
    "p_ref": 0.24638,
-   "deviation": -0.125189,
+   "deviation": -0.125368,
    "odds": 4.059,
-   "edge_market": -0.060197
+   "edge_market": -0.060255
   },
   {
    "match": "wca vs wcb",
    "market": "dnb_home",
-   "p_final": 0.847437,
+   "p_final": 0.847499,
    "p_ref": 0.75362,
-   "deviation": 0.125189,
+   "deviation": 0.125368,
    "odds": 1.327,
-   "edge_market": 0.093857
+   "edge_market": 0.09392
   },
   {
    "match": "wca vs wcb",
    "market": "draw",
-   "p_final": 0.219298,
+   "p_final": 0.219147,
    "p_ref": 0.249472,
-   "deviation": -0.058157,
+   "deviation": -0.058607,
    "odds": 3.8,
-   "edge_market": -0.04386
+   "edge_market": -0.044011
   },
   {
    "match": "wca vs wcb",
    "market": "home_win",
-   "p_final": 0.663788,
+   "p_final": 0.66399,
    "p_ref": 0.571093,
-   "deviation": 0.139587,
+   "deviation": 0.140127,
    "odds": 1.7,
-   "edge_market": 0.075553
+   "edge_market": 0.075755
   },
   {
    "match": "zeta vs theta",
    "market": "away_win",
-   "p_final": 0.191535,
+   "p_final": 0.191505,
    "p_ref": 0.235014,
-   "deviation": -0.105954,
+   "deviation": -0.106044,
    "odds": 4.0,
-   "edge_market": -0.058465
+   "edge_market": -0.058495
   },
   {
    "match": "zeta vs theta",
    "market": "dnb_away",
-   "p_final": 0.265839,
+   "p_final": 0.265794,
    "p_ref": 0.327826,
-   "deviation": -0.164646,
+   "deviation": -0.164779,
    "odds": 3.051,
-   "edge_market": -0.061922
+   "edge_market": -0.061968
   },
   {
    "match": "zeta vs theta",
    "market": "dnb_home",
-   "p_final": 0.779801,
+   "p_final": 0.779847,
    "p_ref": 0.672174,
-   "deviation": 0.164646,
+   "deviation": 0.164779,
    "odds": 1.488,
-   "edge_market": 0.107758
+   "edge_market": 0.107804
   },
   {
    "match": "zeta vs theta",
    "market": "draw",
-   "p_final": 0.253128,
+   "p_final": 0.253097,
    "p_ref": 0.270285,
-   "deviation": -0.061195,
+   "deviation": -0.061285,
    "odds": 3.5,
-   "edge_market": -0.032587
+   "edge_market": -0.032617
   },
   {
    "match": "zeta vs theta",
    "market": "home_win",
-   "p_final": 0.562831,
+   "p_final": 0.562898,
    "p_ref": 0.4947,
-   "deviation": 0.16715,
+   "deviation": 0.16733,
    "odds": 1.95,
-   "edge_market": 0.050011
+   "edge_market": 0.050078
   }
  ],
  "paper": [
@@ -926,7 +926,7 @@
    "match": "wca vs wcb",
    "market": "dnb_home",
    "odds": 1.327,
-   "probability": 0.847437,
+   "probability": 0.847499,
    "stake": 0.8
   }
  ],
@@ -935,10 +935,10 @@
    "model": {
     "lambda_home": 2.202,
     "lambda_away": 0.671,
-    "p_home": 0.7087,
-    "p_draw": 0.1875,
-    "p_away": 0.1038,
-    "mc_agreement": 0.986,
+    "p_home": 0.7088,
+    "p_draw": 0.1876,
+    "p_away": 0.1036,
+    "mc_agreement": 0.985,
     "confidence": 0.82,
     "mle_weight": 0.0,
     "mle_converged": true,
@@ -990,7 +990,6 @@
     }
    },
    "signals": {
-    "h2h_used": false,
     "xg_used": false,
     "motivation": [
      0.0,
@@ -1074,7 +1073,6 @@
     }
    },
    "signals": {
-    "h2h_used": false,
     "xg_used": false,
     "motivation": [
      0.0,
@@ -1158,7 +1156,6 @@
     }
    },
    "signals": {
-    "h2h_used": false,
     "xg_used": false,
     "motivation": [
      0.0,
@@ -1193,9 +1190,92 @@
    "model": {
     "lambda_home": 2.185,
     "lambda_away": 0.608,
-    "p_home": 0.722,
+    "p_home": 0.7222,
     "p_draw": 0.1843,
-    "p_away": 0.0937,
+    "p_away": 0.0935,
+    "mc_agreement": 0.988,
+    "confidence": 1.0,
+    "mle_weight": 0.0,
+    "mle_converged": true,
+    "dc_rho_global": -0.09,
+    "dc_rho_score": -0.09,
+    "btts_shrink": 0.2,
+    "league_factors_version": "r17",
+    "fit_fingerprint": "2030-01-01|g0.1",
+    "mle_final_grad": 0.1,
+    "kalman_confidence": 0.6,
+    "shades": {
+     "luck_home": null,
+     "luck_away": null
+    },
+    "anchored": [
+     "away_win",
+     "btts",
+     "btts_no",
+     "dnb_away",
+     "dnb_home",
+     "draw",
+     "home_win",
+     "over25",
+     "under25"
+    ],
+    "anchor_model_weight": {
+     "1x2": 0.35,
+     "totals": 0.35,
+     "btts": 0.35,
+     "ah_dnb": 0.35
+    },
+    "shade_scale": {
+     "1x2": 1.0,
+     "totals": 1.0,
+     "btts": 1.0,
+     "ah_dnb": 1.0
+    },
+    "xg_source": "proxy",
+    "side_bias": {
+     "home": 0.0,
+     "draw": 0.0,
+     "away": 0.0
+    }
+   },
+   "signals": {
+    "xg_used": false,
+    "motivation": [
+     0.0,
+     0.0
+    ],
+    "rest_days": [
+     7,
+     7
+    ],
+    "fatigued": false,
+    "weather_mult": 1.0,
+    "corners_lambda": null,
+    "cards_lambda": null,
+    "form_matches": [
+     20,
+     20
+    ]
+   },
+   "market_ctx": {
+    "bookmakers": 5,
+    "spread_pct": 6.0,
+    "soft_line": false,
+    "pin_prob": null
+   },
+   "meta": {
+    "calibration_updated_at": null,
+    "anchor_updated_at": null,
+    "model_version": "2026-09-22-aprendizaje"
+   }
+  },
+  "rho vs sig|home_win": {
+   "model": {
+    "lambda_home": 2.058,
+    "lambda_away": 0.671,
+    "p_home": 0.6852,
+    "p_draw": 0.2013,
+    "p_away": 0.1135,
     "mc_agreement": 0.989,
     "confidence": 1.0,
     "mle_weight": 0.0,
@@ -1242,91 +1322,6 @@
     }
    },
    "signals": {
-    "h2h_used": false,
-    "xg_used": false,
-    "motivation": [
-     0.0,
-     0.0
-    ],
-    "rest_days": [
-     7,
-     7
-    ],
-    "fatigued": false,
-    "weather_mult": 1.0,
-    "corners_lambda": null,
-    "cards_lambda": null,
-    "form_matches": [
-     20,
-     20
-    ]
-   },
-   "market_ctx": {
-    "bookmakers": 5,
-    "spread_pct": 6.0,
-    "soft_line": false,
-    "pin_prob": null
-   },
-   "meta": {
-    "calibration_updated_at": null,
-    "anchor_updated_at": null,
-    "model_version": "2026-09-22-aprendizaje"
-   }
-  },
-  "rho vs sig|home_win": {
-   "model": {
-    "lambda_home": 2.079,
-    "lambda_away": 0.66,
-    "p_home": 0.6899,
-    "p_draw": 0.1989,
-    "p_away": 0.1111,
-    "mc_agreement": 0.985,
-    "confidence": 1.0,
-    "mle_weight": 0.0,
-    "mle_converged": true,
-    "dc_rho_global": -0.09,
-    "dc_rho_score": -0.09,
-    "btts_shrink": 0.2,
-    "league_factors_version": "r17",
-    "fit_fingerprint": "2030-01-01|g0.1",
-    "mle_final_grad": 0.1,
-    "kalman_confidence": 0.6,
-    "shades": {
-     "luck_home": null,
-     "luck_away": null
-    },
-    "anchored": [
-     "away_win",
-     "btts",
-     "btts_no",
-     "dnb_away",
-     "dnb_home",
-     "draw",
-     "home_win",
-     "over25",
-     "under25"
-    ],
-    "anchor_model_weight": {
-     "1x2": 0.35,
-     "totals": 0.35,
-     "btts": 0.35,
-     "ah_dnb": 0.35
-    },
-    "shade_scale": {
-     "1x2": 1.0,
-     "totals": 1.0,
-     "btts": 1.0,
-     "ah_dnb": 1.0
-    },
-    "xg_source": "proxy",
-    "side_bias": {
-     "home": 0.0,
-     "draw": 0.0,
-     "away": 0.0
-    }
-   },
-   "signals": {
-    "h2h_used": true,
     "xg_used": false,
     "motivation": [
      0.0,
@@ -1361,10 +1356,10 @@
    "model": {
     "lambda_home": 2.06,
     "lambda_away": 0.644,
-    "p_home": 0.7107,
-    "p_draw": 0.1913,
-    "p_away": 0.098,
-    "mc_agreement": 0.985,
+    "p_home": 0.7112,
+    "p_draw": 0.1909,
+    "p_away": 0.0979,
+    "mc_agreement": 0.989,
     "confidence": 1.0,
     "mle_weight": 0.55,
     "mle_converged": true,
@@ -1410,7 +1405,6 @@
     }
    },
    "signals": {
-    "h2h_used": false,
     "xg_used": false,
     "motivation": [
      0.0,
@@ -1445,10 +1439,10 @@
    "model": {
     "lambda_home": 2.027,
     "lambda_away": 0.732,
-    "p_home": 0.6618,
-    "p_draw": 0.2091,
-    "p_away": 0.1291,
-    "mc_agreement": 0.989,
+    "p_home": 0.662,
+    "p_draw": 0.209,
+    "p_away": 0.129,
+    "mc_agreement": 0.988,
     "confidence": 1.0,
     "mle_weight": 0.0,
     "mle_converged": true,
@@ -1495,7 +1489,6 @@
     }
    },
    "signals": {
-    "h2h_used": false,
     "xg_used": false,
     "motivation": [
      0.0,

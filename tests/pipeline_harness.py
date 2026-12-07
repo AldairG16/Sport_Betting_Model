@@ -240,8 +240,6 @@ def extended_kwargs() -> dict:
             "get_fixture_congestion": congestion,
             "get_weather_multiplier": lambda team: 0.90 if team == "nu" else 1.0,
             "get_motivation_factor": lambda team, league: {"tau": 0.06, "ups": -0.05}.get(team, 0.0),
-            "get_h2h_stats": lambda h, a: ({"h2h_home_goals": 2.2, "h2h_away_goals": 0.6}
-                                           if (h, a) == ("rho", "sig") else None),
             "is_unreliable_match": lambda h, a, lg: ((True, "dead rubber")
                                                      if (h, a) == ("gamma", "kappa") else (False, "")),
             "get_luck": lambda team, cutoff=None: {"luck": 4.0} if team == "zeta" else None,
@@ -355,7 +353,6 @@ def run_pipeline(monkeypatch, matches: pd.DataFrame | None = None,
                                             "is_fatigued": False, "days_rest": 7})
     monkeypatch.setattr(pp, "get_motivation_factor", lambda team, league: 0.0)
     monkeypatch.setattr(pp, "is_unreliable_match", lambda h, a, lg: (False, ""))
-    monkeypatch.setattr(pp, "get_h2h_stats", lambda h, a: None)
     monkeypatch.setattr(pp, "get_team_corners",
                         lambda team: {"attack_rating": 5.6, "defense_rating": 4.9}
                         if team in ("iota", "kappa") else None)

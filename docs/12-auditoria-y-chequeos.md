@@ -48,6 +48,7 @@ Además, cada corrida avisa sus **errores tolerados** (los que no la tumbaron) y
 | 25 | Ningún partido sale en dos parlays con bono desde el 1-dic-26 (v2.21.0: West Ham y Hammarby iban en el de 3, el de 6 y el de 9 y tumbaron los tres) |
 | 5 (ampliado el 13-nov) | También vigila `big_names` (los grandes de nombre y cómo vienen, que se refrescan a diario): con 9 días sin refrescarse, avisa |
 | 5 (ampliado el 11-nov) | Lo aprendido por el weekly incluye la vigilancia de los supuestos del 🎯 (`favourite_watch`): si deja de correr 9 días, avisa |
+| 5 (ampliado el 7-dic) | También `h2h_watch` (entre ellos, vigilado cada semana, v2.22.0): si deja de correr 9 días, avisa |
 
 ### Las 12 secciones de la auditoría del sistema
 
