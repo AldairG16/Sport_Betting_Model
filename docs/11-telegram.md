@@ -69,6 +69,11 @@ mensajes nuevos: nada se edita ni se fija.**
   - la copia de la noche al canal;
   - el "🎯 Recomendados en el mensaje de hoy" del aviso de fallas de la mañana.
 - **La noche** ya no dice "por ahora sin 🎯": dice cuántos partidos hay mañana y cuándo llegan.
+- **Entre ellos (v2.22.0, 7-dic-26):** en "Con alineación" y en el último aviso (al dueño y al canal), cada
+  partido con 3+ duelos lleva una línea: "🤝 Entre ellos: Dortmund ganó 13, empataron 5 y Augsburg ganó 4 (22
+  partidos desde 2012) · 3.6 goles por partido · ambos anotaron en 17 · solo información"
+  (`match_blocks.with_pair_lines`, una consulta por tabla para todos los partidos del mensaje). Si la consulta
+  falla, el mensaje sale sin ella. Los bloques del día no la llevan (serían 40+ líneas más).
 - Un sábado normal (7-nov) tuvo 80 partidos en 26 horarios: el bloque de la mañana del 21-nov tiene 46.
 
 ### Antes: "Partidos de hoy" en Telegram (30-oct al 19-nov-2026)
@@ -135,7 +140,9 @@ el dashboard: `program_picks` (🎯 = sin `reason`) y los parlays con bono de `p
   - Lo acumulado desde el 22 oct sigue con lo cobrado, como el dashboard.
 - **Semanal** (`send_weekly_report`): la semana de 🎯 (mejor y peor liga), los parlays y los demás picks,
   lo acumulado y los cambios con la alineación (`lineup_changes.format_lines`, ahora con "¿Conviene cambiar
-  el pick con la alineación?" en vez de z-scores).
+  el pick con la alineación?" en vez de z-scores). Desde v2.22.0, al final, "🤝 ENTRE ELLOS (solo se mide)":
+  una línea por señal de los duelos y si alguna le gana a las casas (`h2h_watch.weekly_lines`, lee lo que
+  guardó el paso del weekly). Aparte, un aviso solo cuando una señal pasa a "a favor".
 
 La ganancia se dice "apostando 50 a cada uno" (hasta el 8-nov-26, 100): el pick a 1 unidad al momio de PlayDoit × 50. Si la base
 falla no se manda nada (antes salía "Sin apuestas"). El aviso de una corrida con pasos fallidos (`send_health_check`) ya no

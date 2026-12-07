@@ -253,14 +253,36 @@ function goalsHtml(d){
                      '%. Por eso el pick de goles sale solo cuando el programa ve más que las casas.</span>';
   return h + '</div>';
 }
+// Entre ellos (v2.22.0, 7-dic-26): toda su historia, no solo los últimos 5. Es información: en 133 mil
+// partidos lo de entre ellos ya estaba en los momios, así que el pick no cambia por esto.
+function wonWords(name, k){ return k ? esc(name) + ' ganó <b>' + k + '</b>' : esc(name) + ' no ganó ninguno'; }
+function betweenHtml(d){
+  var b = d.between, x = [], i;
+  if (!b && !(d.h2h && d.h2h.length)) return '';
+  var h = '<div class="h2h"><b>🤝 Entre ellos</b>';
+  if (b) {
+    h += ' <span class="muted">· ' + b.n + (b.n === 1 ? ' partido' : ' partidos') + ' desde ' + b.since + ', sin amistosos</span><br>' +
+         wonWords(b.home, b.w) + ', ' + (b.d ? 'empataron <b>' + b.d + '</b>' : 'ningún empate') + ' y ' + wonWords(b.away, b.l) + '.';
+    var hr = b.here;
+    h += hr && hr.n ? ' En casa de ' + esc(b.home) + ': ' + (hr.n === 1 ? '1 partido' : hr.n + ' partidos') + ', ganó ' + hr.w + ', empataron ' + hr.d + ' y ' + esc(b.away) + ' ganó ' + hr.l + '.' :
+                      ' Nunca han jugado en casa de ' + esc(b.home) + '.';
+    h += '<br>Goles: <b>' + b.goals + '</b> por partido (' + esc(b.home) + ' ' + b.goals_home + ' · ' + esc(b.away) + ' ' + b.goals_away + ')' +
+         ' · más de 2.5: ' + b.over25 + ' de ' + b.n + ' · ambos anotan: ' + b.btts + ' de ' + b.n;
+    if (b.competitions && b.competitions.length) {
+      var c = [];
+      for (i = 0; i < b.competitions.length; i++) c.push(esc(b.competitions[i].name) + ' ' + b.competitions[i].n);
+      h += '<br><span class="muted">Dónde: ' + c.join(' · ') + '</span>';
+    }
+  }
+  if (d.h2h && d.h2h.length) {
+    for (i = 0; i < d.h2h.length; i++) x.push('<span title="' + esc(d.h2h[i].match + (d.h2h[i].league ? ' · ' + d.h2h[i].league : '')) + '">' + shortDate(d.h2h[i].date) + ' <b>' + d.h2h[i].score + '</b></span>');
+    h += '<br><span class="muted">Últimos:</span> ' + x.join(' · ');
+  }
+  return h + '<br><span class="muted small">Es solo información: el pick no cambia por esto. En 133 mil partidos, lo que pasó entre ellos ya estaba en los momios de las casas.</span></div>';
+}
 function detailHtml(d){
   var h = '<div class="two">' + teamPanel(d.home) + teamPanel(d.away) + '</div>';
-  if (d.h2h && d.h2h.length) {
-    var x = [];
-    for (var i = 0; i < d.h2h.length; i++) x.push('<span title="' + esc(d.h2h[i].match + (d.h2h[i].league ? ' · ' + d.h2h[i].league : '')) + '">' + shortDate(d.h2h[i].date) + ' <b>' + d.h2h[i].score + '</b></span>');
-    h += '<div class="h2h"><span class="muted">Entre ellos:</span> ' + x.join(' · ') + '</div>';
-  }
-  return h + goalsHtml(d) + marketsHtml(d);
+  return h + betweenHtml(d) + goalsHtml(d) + marketsHtml(d);
 }
 function openDetail(id, key, date){
   var box = el(id), ck = key + '|' + date;

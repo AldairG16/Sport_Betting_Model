@@ -167,14 +167,14 @@ def test_when_clubelo_blocks_the_old_snapshot_is_used_and_it_warns_before_it_exp
 
 def _lambdas(monkeypatch, league, clubelo):
     import src.pipeline.prediction_pipeline as pp
-    for name in ("get_h2h_stats", "get_team_corners", "get_team_shots", "get_team_cards"):
+    for name in ("get_team_corners", "get_team_shots", "get_team_cards"):
         monkeypatch.setattr(pp, name, lambda *a, **k: None)
     monkeypatch.setattr(pp, "get_weather_multiplier", lambda *a, **k: 1.0)
     monkeypatch.setattr(pp, "get_dc_lambdas", lambda h, a, is_neutral=False: (1.5, 1.4))
     form = {"matches": 8, "attack_rating": 1.35, "defense_rating": 1.35}
     T = SimpleNamespace(home="aston villa", away="viking fk", home_form=form, away_form=form,
                         home_attack=1.35, home_defense=1.35, away_attack=1.35, away_defense=1.35,
-                        HOME_ADVANTAGE=1.2, TEMPO=1.0, H2H_WEIGHT=0.15)
+                        HOME_ADVANTAGE=1.2, TEMPO=1.0)
     ctx = SimpleNamespace(mle_fresh=True, hist_counts={"aston villa": 120, "viking fk": 120}, clubelo=clubelo)
     row = pd.Series({"sport_key": league, "league": league})
     stats = Counter()

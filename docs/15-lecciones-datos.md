@@ -4,6 +4,19 @@ Cada punto es un error que ya pasó en producción con los datos de entrada (foo
 
 <!-- detalle movido de OPERACION.md -->
 
+**La medianoche de `matches.date` mete el partido en su propio historial (7-dic-2026).** `matches.date` es una
+fecha (la medianoche del día del partido), no la hora. Un filtro "lo jugado antes de la hora del partido"
+(`date < kickoff`, o `kickoff − 2 h`) deja pasar ese mismo partido en cuanto tiene marcador. En el estudio de
+entre ellos, la temporada en curso daba efectos de ±11 a 13 de cada 100; con el corte bien puesto, ±2 (nada).
+- El "entre ellos" del dashboard tenía el mismo filtro (`head_to_head`): no se notaba porque solo se abren
+  partidos por jugar, pero un partido ya jugado se habría visto en su propio historial.
+- **Regla:** para el historial de un partido, solo lo jugado 36 h o más antes (`pair_history.GAP`, también en
+  `h2h_watch.ROWS_SQL`); dos equipos no se enfrentan dos veces en día y medio. Para el día de un equipo, comparar
+  fechas (`date < CAST(kickoff AS date)`), nunca la fecha contra la hora.
+- Lo vigilan las pruebas `test_a_match_already_played_is_not_in_its_own_history` y
+  `test_the_match_detail_carries_the_whole_history_between_them` (tests/test_entre_ellos.py): es un error de
+  cómo se arma la consulta y no deja rastro en las salidas que un chequeo diario pueda ver.
+
 **El ajuste Dixon-Coles nunca convergía.** Con ~2,500 parámetros y gradiente por
 diferencias finitas, L-BFGS-B agotaba `MAX_FUN` tras pocos pasos (`converged=False` en
 todos los fits; el "ajuste" solo arrastraba el warm-start de la semana anterior). Desde
@@ -250,8 +263,9 @@ córners que nadie lee, en una sola transacción de ~70 s. Chocaba con el closin
   monitor de mercado.
 
 **Lo que entra al modelo se vigila (23-oct-2026).**
-- `output_checks.feature_coverage`, al final de cada corrida: ERROR si H2H llega a menos del
-  25% de los partidos evaluados, o el xG real a menos del 80% en las 5 grandes.
+- `output_checks.feature_coverage`, al final de cada corrida: ERROR si el xG real llega a menos
+  del 80% en las 5 grandes. (Hasta el 7-dic-2026 también si H2H llegaba a menos del 25% de los
+  partidos evaluados; el modelo ya no lo usa, v2.22.0.)
 - **xG, córners y tiros se miden solo sobre las ligas que traen tiros (27-oct-2026).**
   `xg_proxy.leagues_with_shots` = las ligas con tiros en `matches` el último año: las 19 de
   football-data y, desde el 2-nov-2026, las 8 que los toman de ESPN (ver "Tiros y córners de

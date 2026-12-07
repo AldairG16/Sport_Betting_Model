@@ -94,7 +94,7 @@ def test_a_bankroll_update_that_fails_is_an_error_not_a_fake_balance(monkeypatch
 
 def test_a_feature_that_stops_arriving_is_an_error():
     from src.utils.output_checks import feature_coverage
-    ok = {"evaluated": 136, "h2h_used": 134, "xg_used": 96, "corners_used": 90, "shots_used": 90,
+    ok = {"evaluated": 136, "xg_used": 96, "corners_used": 90, "shots_used": 90,
           "with_shots": 100, "big5": 43, "xg_real_big5": 43}
     assert feature_coverage(ok) == []
     broken = {**ok, "corners_used": 0, "xg_real_big5": 30}
@@ -102,6 +102,8 @@ def test_a_feature_that_stops_arriving_is_an_error():
     assert any("córners en 0 de 100 partidos de ligas con tiros" in m for m in msgs)
     assert any("30 de 43" in m for m in msgs)
     assert feature_coverage({"evaluated": 5}) == []                    # corrida chica: sin juicio
+    # 7-dic-26 (v2.22.0): el modelo ya no lee entre ellos; una corrida sin H2H no es un error
+    assert feature_coverage({**ok, "h2h_used": 0}) == []
 
 
 def test_expired_understat_xg_is_not_blamed_on_names_or_the_weekly_load(monkeypatch):
@@ -111,7 +113,7 @@ def test_expired_understat_xg_is_not_blamed_on_names_or_the_weekly_load(monkeypa
     from scripts.system_audit import coverage_problems
     from src.features import soccerdata_feed as SF
     from src.utils.output_checks import feature_coverage
-    run = {"evaluated": 136, "h2h_used": 134, "xg_used": 96, "corners_used": 90, "shots_used": 90,
+    run = {"evaluated": 136, "xg_used": 96, "corners_used": 90, "shots_used": 90,
            "with_shots": 100, "big5": 43, "xg_real_big5": 0}
     assert any("0 de 43" in m for m in feature_coverage(run))                 # vigente: es un error
     assert feature_coverage({**run, "xg_real_expired": 1}) == []             # vencido: lo avisa su fuente
@@ -128,7 +130,7 @@ def test_xg_corners_and_shots_are_judged_only_where_the_league_has_shots():
     from src.utils.output_checks import feature_coverage
     # noche del 27-oct-26: 32 de 42 partidos de Brasil, MLS, Suecia, Liga MX
     # (sin tiros en matches) y los 10 de Serie A con todo
-    night = {"evaluated": 42, "h2h_used": 39, "xg_used": 10, "corners_used": 10, "shots_used": 10,
+    night = {"evaluated": 42, "xg_used": 10, "corners_used": 10, "shots_used": 10,
              "with_shots": 10, "big5": 10, "xg_real_big5": 10}
     assert feature_coverage(night) == []
     names_broke = {**night, "with_shots": 40, "xg_used": 5}            # un nombre que no cuadra
@@ -238,7 +240,7 @@ def test_exchange_prices_count_net_of_their_commission():
 def test_the_audit_flags_a_missing_old_or_thin_pipeline_coverage():
     from scripts.system_audit import coverage_problems
     now = pd.Timestamp("2026-10-23 12:00", tz="UTC")
-    ok = {"evaluated": 136, "h2h_used": 134, "xg_used": 96, "corners_used": 90, "shots_used": 90,
+    ok = {"evaluated": 136, "xg_used": 96, "corners_used": 90, "shots_used": 90,
           "with_shots": 100, "big5": 43, "xg_real_big5": 43, "at": "2026-10-23T06:00:00+00:00"}
     assert coverage_problems(ok, now) == []
     assert coverage_problems(None, now) == ["Cobertura: ninguna corrida del pipeline la guardó todavía"]

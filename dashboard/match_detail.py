@@ -11,6 +11,11 @@ ya salió; si no, la más probable). Además, los últimos 5 entre ellos.
 
 Funciones puras: dashboard/app.py hace las consultas (matches y lineups).
 
+7-dic-26 (v2.22.0): "Entre ellos" completo, con toda la historia de los dos
+(src/features/pair_history.py): cuántos ganó cada uno, en esta cancha,
+goles, más de 2.5, ambos anotan y el último. Es información: el pick no
+cambia (en 133 mil partidos las casas ya lo cuentan).
+
 22-oct-26, "te estás saltando partidos, no son los últimos 5": `matches`
 solo trae las ligas (y la Champions incompleta). Se suman los partidos de
 espn_matches (copas, Champions, Europa y Conference League, amistosos;
@@ -25,6 +30,7 @@ import math
 import pandas as pd
 
 from dashboard.display import league_name, team_name
+from src.features import pair_history as PH
 
 LAST_N = 5
 PROBABLE_FROM = 10          # el once probable sale de sus últimos 10 partidos con alineación
@@ -179,8 +185,10 @@ def team_last(matches: list, lineups: list, team: str, before, n: int = LAST_N) 
 
 
 def head_to_head(matches: list, home: str, away: str, before, n: int = LAST_N) -> list:
-    """Los últimos `n` partidos entre los dos, con el marcador como se jugó."""
-    b = _ts(before)
+    """Los últimos `n` partidos entre los dos, con el marcador como se jugó. 7-dic-26: solo lo jugado 36 h o
+    más antes (pair_history.GAP): `matches.date` es la medianoche y un partido ya jugado se veía en su propio
+    "entre ellos"."""
+    b = PH.cutoff(before)
     rows = [m for m in matches if {m["h"], m["a"]} == {home, away} and _ts(m["date"]) < b]
     rows.sort(key=lambda m: _ts(m["date"]), reverse=True)
     out = []
@@ -240,15 +248,23 @@ def goals_angle(detail: dict, markets: list, min_gap: float = 0.03) -> dict | No
             "alternative": max(good, key=lambda m: m["gap"]) if good else None, "evidence": None}
 
 
+def _records(df) -> list:
+    return df.to_dict("records") if df is not None and not df.empty else []
+
+
 def match_detail(matches: pd.DataFrame, lineups: pd.DataFrame, home: str, away: str, kickoff,
-                 extra: pd.DataFrame | None = None, fill: pd.DataFrame | None = None) -> dict:
+                 extra: pd.DataFrame | None = None, fill: pd.DataFrame | None = None,
+                 pair: pd.DataFrame | None = None, pair_extra: pd.DataFrame | None = None) -> dict:
     """Todo lo que muestra el partido abierto. home/away: nombres canónicos
     en minúsculas (los de matches y lineups). extra: espn_matches (copas,
-    Europa, amistosos) con las columnas de matches más league y kind."""
-    m = merge_history(matches.to_dict("records") if not matches.empty else [],
-                      extra.to_dict("records") if extra is not None and not extra.empty else [],
-                      fill.to_dict("records") if fill is not None and not fill.empty else [])
+    Europa, amistosos) con las columnas de matches más league y kind.
+    pair / pair_extra (v2.22.0, 7-dic-26): TODOS los partidos entre los dos
+    (de matches y de espn_matches, sin límite de fecha) para "Entre ellos";
+    sin ellos, los que traigan matches y extra."""
+    m = merge_history(_records(matches), _records(extra), _records(fill))
     lu = lineups.to_dict("records") if not lineups.empty else []
+    both = merge_history(_records(pair), _records(pair_extra)) if pair is not None else m
     return {"home": {**team_last(m, lu, home, kickoff), "lineup": match_lineup(lu, home, kickoff)},
             "away": {**team_last(m, lu, away, kickoff), "lineup": match_lineup(lu, away, kickoff)},
-            "h2h": head_to_head(m, home, away, kickoff)}
+            "h2h": head_to_head(both, home, away, kickoff),
+            "between": PH.summary(both, home, away, kickoff, team_name)}

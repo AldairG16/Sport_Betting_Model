@@ -22,6 +22,8 @@ Todo son mensajes nuevos: nada se edita ni se fija.
 - Último aviso, al dueño y al canal, en la última revisión antes del partido (final_alerts.cutoff): el que
   cambió después de mandarse ("cambió a última hora") y el que nunca tuvo alineación (ESPN no la dio a tiempo o
   su liga no la tiene); ese es su pick final.
+- 7-dic-26 (v2.22.0): en los dos de arriba, una línea "🤝 Entre ellos" si se han enfrentado 3+ veces (quién
+  ganó cuántos, goles, ambos anotan; src/features/pair_history.py). Solo información: el pick no cambia.
 Cada partido sale una vez con alineación o en el último aviso, y otra solo si cambia (model_state
 'telegram_blocks'). Las funciones de formato y plan() son puras; run_match_blocks hace las consultas y los envíos.
 """
@@ -190,6 +192,36 @@ def final_texts(items: list, tz, missing: dict) -> list:
     return _chunks(head, blocks, "⏰ <b>Último aviso</b> (sigue)")
 
 
+def pair_lines(rows: list, history: list) -> dict:
+    """Función pura (v2.22.0): {partido: ["🤝 Entre ellos: …"]} de los que tienen 3+ partidos entre ellos."""
+    from src.features import pair_history as PH
+    out = {}
+    for r in rows:
+        home, _, away = str(r["match"]).lower().partition(" vs ")
+        line = PH.telegram_line(PH.summary(history, home, away, r["match_date"]))
+        if line:
+            out[str(r["match"]).lower()] = [line]
+    return out
+
+
+def with_pair_lines(missing: dict, rows: list, engine) -> dict:
+    """Las bajas de cada partido más su línea de entre ellos (7-dic-26, el dueño: "aprende a analizar
+    encuentros entre rivales"). Solo información: el pick no cambia. Si la consulta falla, salen sin ella."""
+    if not rows:
+        return missing
+    from src.features import pair_history as PH
+    try:
+        pairs = [tuple(str(r["match"]).lower().partition(" vs ")[::2]) for r in rows]
+        extra = pair_lines(rows, PH.load_pairs(engine, pairs))
+    except Exception as e:
+        log.warning(f"⚠️  Partidos sin la línea de entre ellos ({type(e).__name__})")
+        return missing
+    out = {k: list(v) for k, v in missing.items()}
+    for k, v in extra.items():
+        out[k] = out.get(k, []) + v
+    return out
+
+
 def _keep(d: dict, now: datetime) -> dict:
     old = now - timedelta(days=KEEP_DAYS)
     return {k: v for k, v in d.items() if (_ts(k.rsplit("|", 1)[-1]) or now) >= old}
@@ -292,6 +324,7 @@ def run_match_blocks(engine=None, now: datetime | None = None, send=None, share=
     missing = FA.missing_lines(lineups)
     st = load_state(STATE_KEY) or {}
     pl = plan(rows, st, now, tz)
+    missing = with_pair_lines(missing, [i["row"] for i in pl["lineup"] + pl["final"]], engine)
     owner, both = [], []
     for part in ("am", "pm"):
         if pl[part] is not None:

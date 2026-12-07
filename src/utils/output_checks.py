@@ -45,9 +45,10 @@ MIN_ROWS = 20                 # con menos partidos no se juzga
 MAX_MISSING_RESULTS = 0.15
 MAX_XG_PER_MATCH = 4.0
 # favourite_watch (11-nov-26): los supuestos del 🎯, src/models/favourite_watch.py
+# h2h_watch (7-dic-26, v2.22.0): entre ellos vigilado, src/models/h2h_watch.py
 WEEKLY_KEYS = ("anchor_weights", "side_bias", "calibration_factors", "dc_params",
                "sharp_reference", "strategy_lab", "rule_evidence", "favourite_watch",
-               "big_names")            # diario (morning y evening): con 9 días sin refrescarse, algo se rompió
+               "big_names", "h2h_watch")   # diario (morning y evening): con 9 días sin refrescarse, algo se rompió
 WEEKLY_MAX_AGE_DAYS = 9
 RESOLVED = ("win", "loss", "push", "half_win", "half_loss")
 
@@ -86,14 +87,14 @@ def pipeline_invariants(records: list) -> list:
 
 
 # Cobertura mínima de cada feature (23-oct-26). Por debajo, algo dejó de
-# llegar. H2H se mide sobre los partidos evaluados (normal ~98%). xG,
+# llegar. (H2H salió el 7-dic-26: el modelo ya no lo usa, v2.22.0.) xG,
 # córners y tiros solo existen en las ligas que traen tiros en `matches`
 # (with_shots, 27-oct-26): medidos sobre todos, una noche de Brasil y MLS
 # daba "xG en 10 de 42" con los 10 de Serie A cubiertos. En esas ligas,
 # desde agosto: xG 98% (la peor semana 90%), córners 93% (la peor 82%).
 MIN_EVALUATED = 20
 MIN_WITH_SHOTS = 10
-MIN_COVERAGE = {"h2h_used": ("H2H", 0.25), "xg_used": ("xG", 0.60),
+MIN_COVERAGE = {"xg_used": ("xG", 0.60),
                 "corners_used": ("córners", 0.50), "shots_used": ("tiros al arco", 0.50)}
 NEEDS_SHOTS = ("xg_used", "corners_used", "shots_used")
 MIN_XG_REAL_BIG5 = 0.80
