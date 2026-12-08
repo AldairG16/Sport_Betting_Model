@@ -130,6 +130,13 @@ LADDER_FROM_HOUR = 5                 # antes de las 5:00 de México no entra (12
 LADDER_LEAGUES = tuple(LEAGUES) + tuple(x for x in PP.WIDE_LEAGUES if x not in LEAGUES)
 KIND_ORDER = ("dia", "horario", "finde3", "finde6", "finde9")
 LOCK_MINUTES = 5             # la misma ventana de snapshot_picks: un partido a 5 min ya no se toca
+# 8-dic-26: snapshot_parlays lee los parlays guardados de STORED_DAYS días
+# para saber qué partidos ya van en uno fijo. Con 1 día, el de 9 del sábado
+# 12:30 (UTC) se olvidaba el domingo a las 12:45 aunque dos de sus partidos
+# jugaban el domingo, y entraron también a uno de 3 (Ajax y Besiktas, 6-dic;
+# lo vio output_checks 25). Un fin de semana va del sábado a las 5:00 de
+# México al lunes 6:00 UTC (43 h): 3 días lo cubren con margen.
+STORED_DAYS = 3
 BLOCK_MINUTES = 30           # mismo horario: hasta 30 min después del primero (el dueño, 4-nov-26)
 MX_OFFSET = pd.Timedelta(hours=6)    # México, UTC-6 fijo
 SETTLED = ("win", "loss", "push", "half_win", "half_loss")
@@ -536,7 +543,8 @@ def snapshot_parlays(hours: int = PP.SNAPSHOT_HOURS, engine=None) -> int:
         with engine.begin() as conn:
             _ensure(conn)
         stored = pd.read_sql(text("""SELECT slot, day, match, rule, kind, seq FROM program_parlays
-                                     WHERE slot >= NOW() - INTERVAL '1 day'"""), engine)
+                                     WHERE slot >= NOW() - make_interval(days => :d)"""),
+                             engine, params={"d": STORED_DAYS})
         # v2.8.0: también queda fijo el horario con un partido que según ESPN
         # ya empezó aunque la hora del sistema diga que falta
         early = PP.started_early(engine, normalize_team, now)

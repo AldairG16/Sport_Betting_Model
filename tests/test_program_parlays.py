@@ -268,6 +268,42 @@ def test_the_snapshot_saves_the_weekend_parlays_and_a_fixed_match_is_not_reused(
     assert {params[f"seq{k}"] for k in range(3)} == {2}
 
 
+def test_on_sunday_the_snapshot_still_knows_saturdays_fixed_parlays(monkeypatch):
+    # 8-dic-26: el de 9 quedó fijo el sábado 12:30 y el domingo a las 12:45 se
+    # leía solo 1 día de parlays guardados: el de 9 ya no estaba, Ajax y
+    # Besiktas (sus partidos del domingo) entraron también a uno de 3, y el de
+    # 3 del sábado se olvidaba igual (su número se repetía).
+    import re
+    now = pd.Timestamp(f"{SUN} 13:00", tz="UTC")
+    monkeypatch.setattr(PL.pd.Timestamp, "now", classmethod(lambda cls, tz=None: now))
+    names = [(f"h{i}", f"a{i}") for i in range(5)]
+    mvs = pd.DataFrame([_mvs(f"{h} vs {a}", kick=f"{SUN} {13 + i}:30") for i, (h, a) in enumerate(names)])
+    nine = pd.Timestamp(f"{SAT} 12:30", tz="UTC")                          # 24.5 h antes
+    three = pd.Timestamp(f"{SAT} 12:45", tz="UTC")                         # 24.25 h antes
+    row = lambda slot, m, kind, seq=1: {"slot": slot, "day": pd.Timestamp(SAT), "match": m, "rule": "bono",
+                                        "kind": kind, "seq": seq}
+    stored = pd.DataFrame([row(nine, "h0 vs a0", "finde9"), row(nine, "h1 vs a1", "finde9")]
+                          + [row(nine, f"s{i} vs t{i}", "finde9") for i in range(7)]
+                          + [row(three, f"u{i} vs v{i}", "finde3") for i in range(3)])
+    reads = {"FROM model_vs_sharp": mvs, "FROM upcoming_matches": pd.DataFrame([_up(h, a) for h, a in names]),
+             "FROM program_parlays": stored, "playdoit_prices": pd.DataFrame(), "FROM matches": pd.DataFrame(),
+             "FROM lineups": pd.DataFrame()}
+
+    def read(sql, con=None, params=None, **kw):                            # la base: solo la ventana que se pide
+        df = next(df for k, df in reads.items() if k in str(sql))
+        if "FROM program_parlays" in str(sql):
+            days = (params or {}).get("d") or int(re.search(r"INTERVAL '(\d+) day", str(sql)).group(1))
+            df = df[df["slot"] >= now - pd.Timedelta(days=days)]
+        return df
+    monkeypatch.setattr(PL.pd, "read_sql", read)
+    eng = FakeEngine()
+    assert PL.snapshot_parlays(engine=eng) == 3
+    (_, params), = eng.statements("INSERT INTO program_parlays")
+    assert {params[f"match{k}"] for k in range(3)} == {"h2 vs a2", "h3 vs a3", "h4 vs a4"}   # h0 y h1 van en el de 9
+    assert {params[f"kind{k}"] for k in range(3)} == {"finde3"}
+    assert {params[f"seq{k}"] for k in range(3)} == {2}                    # el #1 es el del sábado
+
+
 def test_the_ladder_announcement_and_the_daily_check():
     from src.utils import output_checks as OC
     slot = pd.Timestamp(f"{SAT} 15:00", tz="UTC")

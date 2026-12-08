@@ -150,6 +150,35 @@ def test_the_weekly_forces_the_read_and_the_morning_retries_before_the_picks(mon
     assert calls == [{"force": True}, {}]
 
 
+def test_the_warning_says_the_backup_source_also_failed(monkeypatch):
+    # 7-dic-26: Understat daba JSONDecodeError y FotMob 401; el aviso mostraba
+    # solo los 5 primeros errores (los de Understat) y el respaldo caído no se veía
+    import json
+    import requests
+    from tests.fake_db import FakeEngine
+    monkeypatch.setattr(sf, "engine", FakeEngine())
+
+    def understat(league, season):
+        raise json.JSONDecodeError("Expecting value", "", 0)
+
+    def fotmob(league_id, season):
+        r = requests.Response()
+        r.status_code = 401
+        raise requests.exceptions.HTTPError("401 Client Error", response=r)
+    monkeypatch.setattr(sf, "fetch_understat", understat)
+    RUN_ISSUES.reset()
+    res = sf.refresh_understat(verbose=False, fotmob=fotmob)
+    assert res["status"] == "failed"
+    assert res["why"] == "Understat: JSONDecodeError en 5 ligas; FotMob: HTTPError 401 en 5 ligas"
+    sf.report_stale(res, NOW - timedelta(days=7), NOW)
+    (msg,) = [w for w in RUN_ISSUES.warnings() if "xG real" in w]
+    assert "FotMob: HTTPError 401" in msg and "Understat: JSONDecodeError" in msg
+    RUN_ISSUES.reset()
+    # la nota de "sin conexión" sigue saliendo tal cual
+    assert sf.error_summary(["EPL/2026: ConnectTimeout", "sin conexión: no se pidieron las demás ligas"]) == \
+        "Understat: ConnectTimeout en 1 liga; sin conexión: no se pidieron las demás ligas"
+
+
 def test_the_daily_data_check_waits_as_long_as_the_xg_lasts():
     from src.utils.output_checks import FEED_MAX_AGE_DAYS
     assert FEED_MAX_AGE_DAYS["team_xg_real"][1] == sf.STALE_DAYS

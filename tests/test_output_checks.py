@@ -242,6 +242,19 @@ def test_learning_not_updated_by_the_weekly_is_flagged():
     assert len(out) == 2 and any("side_bias" in p for p in out) and any("no existe" in p for p in out)
 
 
+def test_a_new_weekly_key_is_not_missing_before_its_first_weekly():
+    # 8-dic-26: 'h2h_watch' entró el lunes 7 después del weekly; cada evening decía "no existe"
+    assert set(oc.WEEKLY_KEYS_SINCE) <= set(oc.WEEKLY_KEYS)
+    tue = datetime(2026, 12, 8, 3, 5, tzinfo=timezone.utc)
+    fresh = {k: tue - timedelta(days=1) for k in oc.WEEKLY_KEYS if k != "h2h_watch"}
+    assert oc.stale_learning(fresh, tue) == []
+    # si el weekly del 14 no la crea, el miércoles 16 sí es alarma; las de antes, siempre
+    wed = datetime(2026, 12, 16, 3, 5, tzinfo=timezone.utc)
+    assert oc.stale_learning({k: wed - timedelta(days=1) for k in fresh}, wed) == ["Aprendizaje: 'h2h_watch' no existe"]
+    assert oc.stale_learning({k: v for k, v in fresh.items() if k != "side_bias"}, tue) == \
+        ["Aprendizaje: 'side_bias' no existe"]
+
+
 def _rec(lam=(1.5, 1.1), model=(0.45, 0.27, 0.28), pin=(0.44, 0.27, 0.29)):
     return {"lam_home": lam[0], "lam_away": lam[1], "p_home": model[0], "p_draw": model[1],
             "p_away": model[2], "pin_home": pin[0], "pin_draw": pin[1], "pin_away": pin[2]}

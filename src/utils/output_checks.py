@@ -50,7 +50,12 @@ WEEKLY_KEYS = ("anchor_weights", "side_bias", "calibration_factors", "dc_params"
                "sharp_reference", "strategy_lab", "rule_evidence", "favourite_watch",
                "big_names", "h2h_watch")   # diario (morning y evening): con 9 días sin refrescarse, algo se rompió
 WEEKLY_MAX_AGE_DAYS = 9
-RESOLVED = ("win", "loss", "push", "half_win", "half_loss")
+# 8-dic-26: una clave nueva no existe hasta el primer weekly después de que
+# entra: 'h2h_watch' (v2.22.0) entró el lunes 7 después del weekly y cada
+# evening decía "no existe". Cada clave nueva va aquí con el día que entró:
+# sin ella, no es alarma hasta WEEKLY_MAX_AGE_DAYS días después.
+WEEKLY_KEYS_SINCE = {"h2h_watch": "2026-12-07"}
+RESOLVED =("win", "loss", "push", "half_win", "half_loss")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -394,12 +399,18 @@ def leagues_without_results(analyzed: list, missing: list) -> list:
 
 
 def stale_learning(updated: dict, now: datetime | None = None) -> list:
-    """{clave: updated_at} → claves del weekly sin actualizar en 9+ días."""
+    """{clave: updated_at} → claves del weekly sin actualizar en 9+ días. Una
+    clave nueva (WEEKLY_KEYS_SINCE) que todavía no existe no es alarma en sus
+    primeros 9 días: el weekly aún no la corre."""
     now = now or datetime.now(timezone.utc)
     out = []
     for k in WEEKLY_KEYS:
         ts = updated.get(k)
         if ts is None:
+            since = WEEKLY_KEYS_SINCE.get(k)
+            if since and now - datetime.fromisoformat(since).replace(tzinfo=timezone.utc) \
+                    <= timedelta(days=WEEKLY_MAX_AGE_DAYS):
+                continue
             out.append(f"Aprendizaje: '{k}' no existe")
             continue
         ts = ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)

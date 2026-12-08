@@ -419,7 +419,8 @@ más, [08](08-picks-y-parlays.md)); al precio promedio pierde. La maldición es 
 - **Primera corrida (7-dic, sin guardar):** 1,184 partidos. El que domina 281 (salió 60 de cada 100, decían 57;
   −618 pesos apostando 50), bestia negra 138 (23 contra 26; −406), maldición 22 (23 contra 32; −437), goleadores
   149 (64 contra 64; −554), cerrados 104 (49 contra 50; −299). Ninguna le gana a las casas.
-- El chequeo diario avisa si deja de correr (`WEEKLY_KEYS`, 9 días).
+- El chequeo diario avisa si deja de correr (`WEEKLY_KEYS`, 9 días). Su primer weekly es el del 14-dic: hasta el
+  16-dic no avisa que "no existe" (`WEEKLY_KEYS_SINCE`, 8-dic-26).
 
 ### Los grandes de nombre que vienen mal (`src/models/big_names.py`, 13-nov-2026)
 
