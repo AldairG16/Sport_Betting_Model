@@ -192,3 +192,21 @@ código para decidir.
 que el 18-nov dijo "4 ganados y 0 perdidos · +177" con 2 perdidos fuera (+77 de verdad). El número no era
 falso, pero se leía como el día completo. Ahora toma el final de ESPN para lo que todavía no se cobra y cuenta
 aparte lo que no tiene ni eso. **Regla:** un resumen dice cuántos le faltan, nunca solo los que ya tiene.
+
+**Una ventana de lectura más corta que lo que cuida (8-dic-26).** `snapshot_parlays` lee los parlays guardados para
+que un partido que ya va en uno fijo no entre a otro. Leía 1 día (`slot >= NOW() - 1 day`), y `slot` es la hora del
+primer partido. El de 9 del sábado 12:30 UTC tenía partidos hasta el domingo 19:45; el domingo a las 12:45 ya no
+estaba en la lectura, y Ajax–Utrecht y Besiktas–Samsunspor entraron también al de 3 #4. Lo vio el chequeo 25 la
+misma noche. Ahora lee `STORED_DAYS` (3). La prueba usa una base falsa que sí respeta la ventana que se le pide; las
+de antes devolvían todo y no podían verlo. **Regla:** una ventana de tiempo cubre lo más largo que puede durar lo
+que protege (aquí, un fin de semana: 43 h), no lo normal.
+
+**Una clave nueva del weekly no existe hasta el primer weekly (8-dic-26).** `h2h_watch` entró a `WEEKLY_KEYS` el
+lunes 7 después del weekly, y cada evening decía "'h2h_watch' no existe" (error tolerado). **Regla:** una clave
+nueva va en `output_checks.WEEKLY_KEYS_SINCE` con el día que entra; no es alarma hasta 9 días después.
+
+**El aviso del respaldo dice qué le pasó al respaldo (8-dic-26).** Desde el 7-dic Understat y FotMob fallan las dos
+(FotMob con 401). El aviso mostraba los 5 primeros errores, que eran los de Understat, y decía "(Understat: …)": no
+se veía que el respaldo también había caído. Ahora `soccerdata_feed.error_summary` los cuenta por fuente ("Understat:
+JSONDecodeError en 5 ligas; FotMob: HTTPError 401 en 5 ligas"). **Regla:** cuando hay fuente y respaldo, el aviso
+nombra a las dos.

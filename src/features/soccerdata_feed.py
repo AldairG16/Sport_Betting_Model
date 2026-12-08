@@ -282,7 +282,9 @@ def refresh_understat(seasons: list[str] | None = None, verbose: bool = True,
         try:
             teams, players = fotmob(FOTMOB_LEAGUES[sport_key], season)
         except Exception as e:
-            errors.append(f"FotMob {sport_key}: {type(e).__name__}")
+            # 8-dic-26: con el código HTTP (FotMob pide una clave desde dic-26: 401)
+            code = getattr(getattr(e, "response", None), "status_code", None)
+            errors.append(f"FotMob {sport_key}: {type(e).__name__}" + (f" {code}" if code else ""))
             if not via_fotmob and isinstance(e, (ConnectionError, requests.exceptions.ConnectionError,
                                                  requests.exceptions.Timeout)):
                 break                                # tampoco responde: no se espera por cada liga
@@ -296,16 +298,34 @@ def refresh_understat(seasons: list[str] | None = None, verbose: bool = True,
 
     status = "ok" if loaded == len(wanted) else ("failed" if not loaded else "partial")
     result = {"status": status, "team_rows": teams_up, "player_rows": players_up,
-              "errors": errors[:5], "via_fotmob": via_fotmob}
+              "errors": errors[:5], "why": error_summary(errors), "via_fotmob": via_fotmob}
     if verbose:
         print(f"   📊 Understat: {teams_up} equipos, {players_up} jugadores · "
-              f"errores: {len(errors)}" + (f" ({'; '.join(errors[:3])})" if errors else "")
+              f"errores: {len(errors)}" + (f" ({result['why']})" if errors else "")
               + (f" · {len(via_fotmob)} liga(s) con el respaldo de FotMob" if via_fotmob else ""))
     if via_fotmob:
         # se ve en "Avisos de la corrida": la fuente principal sigue caída
         log.warning(f"⚠️  xG real de FotMob (respaldo) en {len(via_fotmob)} liga(s): Understat no respondió "
-                    f"({'; '.join(errors[:2])})")
+                    f"({result['why']})")
     return result
+
+
+def error_summary(errors: list) -> str:
+    """Función pura (8-dic-26): los errores de refresh_understat por fuente y
+    tipo, "Understat: JSONDecodeError en 5 ligas; FotMob: HTTPError 401 en 5
+    ligas". Antes el aviso mostraba los 5 primeros (los de Understat) y no se
+    veía que el respaldo de FotMob también había caído (7-dic-26)."""
+    count, notes = {}, []
+    for e in errors:
+        fotmob = e.startswith("FotMob ")
+        where, _, what = e.removeprefix("FotMob ").partition(": ")
+        if not fotmob and "/" not in where:
+            notes.append(e)                          # "sin conexión: no se pidieron las demás ligas"
+            continue
+        key = ("FotMob" if fotmob else "Understat", what or "?")
+        count[key] = count.get(key, 0) + 1
+    return "; ".join([f"{src}: {what} en {n} liga{'s' if n != 1 else ''}" for (src, what), n in count.items()]
+                     + notes)
 
 
 def last_refresh() -> datetime | None:
@@ -334,22 +354,22 @@ def report_stale(res: dict, last: datetime | None, now: datetime) -> None:
     WARN_DAYS_LEFT días; si vence antes o no hay, ERROR (llega a Telegram).
     Hasta el 2-nov-26 el weekly decía siempre "el modelo usa el xG sustituto
     esta semana", y no era cierto: el del lunes anterior sirve STALE_DAYS días."""
-    why = "; ".join(res.get("errors") or []) or "sin datos"
+    why = res.get("why") or error_summary(res.get("errors") or []) or "sin datos"
     if res.get("status") == "partial":
-        log.warning(f"xG real incompleto (Understat): {why}")
+        log.warning(f"xG real incompleto ({why})")
         return
     if last is not None:
         expires = last + timedelta(days=STALE_DAYS)
         left = (expires - now).days
         if left > WARN_DAYS_LEFT:
-            log.warning(f"⚠️  xG real sin actualizar (Understat: {why}) — sigue el del {last:%d-%b}, "
+            log.warning(f"⚠️  xG real sin actualizar ({why}) — sigue el del {last:%d-%b}, "
                         f"que sirve hasta el {expires:%d-%b}; el morning reintenta cada día")
             return
         if left >= 0:
-            log.error(f"❌ xG real sin actualizar (Understat: {why}) — el del {last:%d-%b} vence el "
+            log.error(f"❌ xG real sin actualizar ({why}) — el del {last:%d-%b} vence el "
                       f"{expires:%d-%b}: desde ahí el modelo usa el xG sustituto")
             return
-    log.error(f"❌ xG real NO disponible (Understat: {why}): el modelo usa el xG sustituto")
+    log.error(f"❌ xG real NO disponible ({why}): el modelo usa el xG sustituto")
 
 
 def refresh_if_stale(now: datetime | None = None, force: bool = False,

@@ -372,6 +372,10 @@ los partidos más seguros, de las mejores ligas, de los que más se ganan y los 
     `slot` después de ahora + 5 min) se borran y se vuelven a escribir enteros.
   - Desde 5 min antes de su primer partido queda fijo: es la apuesta que se pudo hacer. Sus partidos
     no entran a otro horario (`exclude`).
+  - Para saber cuáles ya están fijos lee los parlays guardados de los últimos `STORED_DAYS` (3) días.
+    Hasta el 8-dic-26 leía 1 día: el de 9 del sábado 12:30 UTC se olvidaba el domingo a las 12:45,
+    y Ajax–Utrecht y Besiktas–Samsunspor (domingo) entraron también al de 3 #4 (chequeo 25). Un fin
+    de semana dura hasta 43 h (sábado 5:00 de México a lunes 6:00 UTC).
   - Si ninguna liga va ganando, los borradores se borran.
 - **Un parlay por horario (v2.7.0, 4-nov-26).** El dueño: "en los parlays necesito que se tomen en
   cuenta ya que se hagan las alineaciones… si son al mismo horario sería mejor porque las

@@ -45,10 +45,10 @@ Además, cada corrida avisa sus **errores tolerados** (los que no la tumbaron) y
 | 22 | El medidor de la base guardó algo en 24 h; modo esencial |
 | 23 | El respaldo semanal en la PC tiene menos de 10 días |
 | 24 | Un parlay ya fijo con un partido de su primera hora sin alineación esperó por ella (v2.18.0, 28-nov-26: el de 3 y el de 9 se fijaron a las 7:31 sin la del Bayern y perdieron solo por él) |
-| 25 | Ningún partido sale en dos parlays con bono desde el 1-dic-26 (v2.21.0: West Ham y Hammarby iban en el de 3, el de 6 y el de 9 y tumbaron los tres) |
+| 25 | Ningún partido sale en dos parlays con bono desde el 1-dic-26 (v2.21.0: West Ham y Hammarby iban en el de 3, el de 6 y el de 9 y tumbaron los tres). El 7-dic avisó de Ajax–Utrecht y Besiktas–Samsunspor en el de 9 y en el de 3 #4: `snapshot_parlays` leía solo 1 día de parlays guardados y el domingo ya no veía el de 9 del sábado; desde el 8-dic lee 3 (`STORED_DAYS`, [08](08-picks-y-parlays.md)) |
 | 5 (ampliado el 13-nov) | También vigila `big_names` (los grandes de nombre y cómo vienen, que se refrescan a diario): con 9 días sin refrescarse, avisa |
 | 5 (ampliado el 11-nov) | Lo aprendido por el weekly incluye la vigilancia de los supuestos del 🎯 (`favourite_watch`): si deja de correr 9 días, avisa |
-| 5 (ampliado el 7-dic) | También `h2h_watch` (entre ellos, vigilado cada semana, v2.22.0): si deja de correr 9 días, avisa |
+| 5 (ampliado el 7-dic) | También `h2h_watch` (entre ellos, vigilado cada semana, v2.22.0): si deja de correr 9 días, avisa. Entró después del weekly del 7-dic y cada evening decía "'h2h_watch' no existe"; desde el 8-dic una clave nueva va en `WEEKLY_KEYS_SINCE` con el día que entró y no es alarma hasta 9 días después |
 
 ### Las 12 secciones de la auditoría del sistema
 
