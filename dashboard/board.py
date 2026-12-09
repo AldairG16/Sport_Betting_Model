@@ -403,9 +403,12 @@ def _played(rows: list) -> tuple[list, list]:
         base = {"date": r["date"], "league": r.get("league") or "", "match": f"{r['home']} vs {r['away']}"}
         p = r.get("pick") or {}
         if (p.get("result") in PLAYED and not p.get("old_model") and not p.get("low") and p.get("label")
-                and not p.get("provisional")):
-            picks.append({**base, "type": p["label"], "family": p.get("family"), "result": p["result"],
-                          "profit": p.get("profit"), "model": p.get("model"), "rule": bool(p.get("rule"))})
+                and not p.get("provisional") and not p.get("apart")):
+            # kind: el tipo sin nombres de equipos, para "Por tipo de apuesta" (los por lógica dicen "Como o
+            # empate"; los del programa ya dicen "Gana el local")
+            picks.append({**base, "type": p["label"], "kind": p.get("kind") or p["label"], "family": p.get("family"),
+                          "result": p["result"], "profit": p.get("profit"), "model": p.get("model"),
+                          "rule": bool(p.get("rule"))})
         for b in r.get("bets") or []:
             if b["result"] in PLAYED:
                 bets.append({**base, "type": b["market"], "family": None, "result": b["result"],
@@ -447,16 +450,15 @@ def _day_items(rows: list, day: str, upcoming: list) -> list:
                       "result": p["result"] if status == "done" else None,
                       "profit": p.get("profit") if status == "done" else None,
                       "provisional": bool(p.get("provisional")), "decided_live": bool(p.get("decided_live")),
-                      "clock": live.get("clock") or "", "time": ""})
+                      "apart": bool(p.get("apart")), "clock": live.get("clock") or "", "time": ""})
     for u in upcoming:
         items.append({"date": day, "league": u["league"], "match": u["match"], "type": u["type"], "rule": u["rule"],
                       "status": "upcoming", "result": None, "profit": None, "provisional": False,
-                      "decided_live": False, "clock": "",
-                      "time": u["time"]})
+                      "decided_live": False, "apart": False, "clock": "", "time": u["time"]})
     return items
 
 
-def league_board(rows: list, now=None, upcoming: list | None = None) -> dict:
+def league_board(rows: list, now=None, upcoming: list | None = None, logic: dict | None = None) -> dict:
     """Por liga (v2.10.0, 7-nov-26). El dueño: "necesito que me des un resumen
     de los partidos que tenemos hasta hoy, pero me lo ordenes por ligas, dime
     cuántas se ganaron y cuántas se perdieron, y necesito que eso también me lo
@@ -470,12 +472,18 @@ def league_board(rows: list, now=None, upcoming: list | None = None) -> dict:
       22-oct, ya cobrados, sin los de poca historia).
     Por liga: ganados, perdidos, anulados, los que faltan, la ganancia a 1
     unidad (la página la dice apostando 50) y sus partidos. `priced`: los
-    terminados con momio de PlayDoit (los otros no cuentan en la ganancia)."""
+    terminados con momio de PlayDoit (los otros no cuentan en la ganancia).
+    logic (v2.24.0): los picks por lógica (logic_board.logic_rows), su grupo "logic" en los dos periodos; sin
+    los de la forma de antes (apart: la Champions del 9-dic salía con 0 partidos), que se ven en Por día."""
     day = _mx_day(now)
-    since, _ = _played(rows)
-    for i in since:
-        i.update(status="done", provisional=False, decided_live=False, clock="", time="")
-    today = _day_items(rows, day, upcoming or [])
+
+    def period_items(rws: list, up: list) -> tuple[list, list]:
+        since, _ = _played(rws)
+        for i in since:
+            i.update(status="done", provisional=False, decided_live=False, clock="", time="")
+        return since, _day_items(rws, day, up or [])
+
+    since, today = period_items(rows, upcoming)
 
     def record(items: list) -> dict:
         done = [i for i in items if i["status"] == "done"]
@@ -494,16 +502,20 @@ def league_board(rows: list, now=None, upcoming: list | None = None) -> dict:
                                      for i in its]})
         return out
 
-    def groups(items: list, by_day: bool) -> dict:
-        def group(its):
-            return {"total": record(its), "leagues": leagues(its, by_day)}
-        return {"picks": group(items), "rule": group([i for i in items if i["rule"]])}
+    def group(its, by_day):
+        return {"total": record(its), "leagues": leagues(its, by_day)}
 
-    return {"periods": {"today": groups(today, True), "since": groups(since, False)},
-            "today": day, "since": MODEL_FIXED.strftime("%Y-%m-%d"), "min_n": RESULTS_MIN_N}
+    periods = {"today": {"picks": group(today, True), "rule": group([i for i in today if i["rule"]], True)},
+               "since": {"picks": group(since, False), "rule": group([i for i in since if i["rule"]], False)}}
+    if logic is not None:
+        l_since, l_today = period_items(logic["rows"], logic.get("upcoming"))
+        periods["today"]["logic"] = group([i for i in l_today if not i["apart"]], True)
+        periods["since"]["logic"] = group(l_since, False)
+    return {"periods": periods, "today": day, "since": MODEL_FIXED.strftime("%Y-%m-%d"),
+            "logic_since": logic.get("since") if logic else None, "min_n": RESULTS_MIN_N}
 
 
-def results_board(rows: list) -> dict:
+def results_board(rows: list, logic_rows: list | None = None) -> dict:
     """Ganadas y perdidas (v2.5.3, 29-oct-26). El dueño: "necesito gráficas y
     datos de ganadas y perdidas, ver los picks más ganadores y perdedores, y las
     ligas, cómo van en las apuestas, si se ganan bien ahí o no".
@@ -513,7 +525,9 @@ def results_board(rows: list) -> dict:
     liquidado (no el provisional) y sin los de poca historia. Por grupo:
     totales, ganadas/perdidas por día con las unidades acumuladas, el ranking por
     tipo de pick y por liga, los mejores aciertos y los fallos en los que el
-    programa estaba más seguro."""
+    programa estaba más seguro.
+    logic_rows (v2.24.0): los picks por lógica (logic_board.logic_rows), el grupo "logic"; por tipo, sin los
+    nombres de los equipos ("El visitante o empate")."""
     picks, bets = _played(rows)
 
     def group(items: list) -> dict:
@@ -531,14 +545,15 @@ def results_board(rows: list) -> dict:
         row = lambda i: {k: i[k] for k in ("date", "league", "match", "type", "profit", "model")}
         return {"total": _record(items),
                 "daily": {"dates": days, "won": won, "lost": lost, "units": cum},
-                "by_type": _ranked(items, lambda i: i["type"]),
+                "by_type": _ranked(items, lambda i: i.get("kind") or i["type"]),
                 "by_league": _ranked(items, lambda i: i["league"]),
                 "best": [{**row(i), "odds": _american(i["profit"])} for i in wins],
                 "worst": [row(i) for i in misses]}
 
-    return {"groups": {"picks": group(picks), "rule": group([p for p in picks if p["rule"]]),
-                       "bets": group(bets)},
-            "min_n": RESULTS_MIN_N}
+    groups = {"picks": group(picks), "rule": group([p for p in picks if p["rule"]]), "bets": group(bets)}
+    if logic_rows is not None:
+        groups["logic"] = group(_played(logic_rows)[0])
+    return {"groups": groups, "min_n": RESULTS_MIN_N}
 
 
 # ─────────────────────────────────────────────────────────────
@@ -567,6 +582,7 @@ def _pick_items(rows: list, today: str) -> list:
                     "rule": bool(p.get("rule")), "result": p["result"] if played else "pending",
                     "profit": p.get("profit") if played else None, "odds": _american(p.get("profit")),
                     "provisional": bool(p.get("provisional")), "decided_live": bool(p.get("decided_live")),
+                    "apart": bool(p.get("apart")),
                     "status": ("done" if played else "live" if live.get("status") == "live"
                                else "postponed" if live.get("status") == POSTPONED else "waiting"),
                     "clock": live.get("clock") or "", "time": ""})
@@ -618,12 +634,14 @@ def _day_list(items: list, today: str) -> list:
     out, cum = [], 0.0
     for d in sorted(by):
         its = by[d]
-        done = [i for i in its if i["result"] in PLAYED]
+        # los de la forma de antes (por lógica, Champions del 9-dic) se ven ese día y no cuentan
+        done = [i for i in its if i["result"] in PLAYED and not i.get("apart")]
         rec = _record(done)
         cum += rec["units"]
         order = {"live": 0, "waiting": 1, "postponed": 1, "done": 2, "upcoming": 3}
         out.append({"date": d, "weekday": _weekday(d), **rec, "cum": round(cum, 4),
-                    "pending": sum(1 for i in its if i["status"] in ("live", "waiting", "upcoming")),
+                    "pending": sum(1 for i in its if i["status"] in ("live", "waiting", "upcoming")
+                                   and not i.get("apart")),
                     "provisional": sum(1 for i in done if i["provisional"]),
                     "items": sorted(its, key=lambda i: (order.get(i["status"], 9), i["time"], i["match"]))})
     return out
@@ -674,7 +692,8 @@ def _weeks(days: list) -> list:
             for _, w in sorted(out.items())]
 
 
-def days_board(rows: list, parlays: list | None = None, now=None, upcoming: list | None = None) -> dict:
+def days_board(rows: list, parlays: list | None = None, now=None, upcoming: list | None = None,
+               logic: dict | None = None) -> dict:
     """Por día (v2.19.0, 30-nov-26). El dueño: "necesito tener mayor visibilidad,
     por ejemplo resultados de ciertos días, de ayer, del sábado, ver las gráficas
     también por día, ver la tendencia que hemos tenido a través de los días, si
@@ -687,7 +706,10 @@ def days_board(rows: list, parlays: list | None = None, now=None, upcoming: list
     dejó (1u), el acumulado y sus partidos; cuentan los cobrados y los ya
     terminados por cobrar ("por confirmar"), y los que se juegan, esperan el
     resultado o no empiezan (`upcoming`, los de hoy) van como "faltan". La
-    tendencia (`_trend`) y por semana (`_weeks`)."""
+    tendencia (`_trend`) y por semana (`_weeks`).
+    logic (v2.24.0, 9-dic-26, el dueño: "necesito ver en el dashboard los resultados de los partidos por
+    lógica, necesito visibilidad con gráficas así como el otro"): {rows, upcoming, since} de
+    logic_board.logic_rows; el grupo "logic", desde su primer pick."""
     today = _mx_day(now)
     since = MODEL_FIXED.strftime("%Y-%m-%d")
     # el modelo corregido cuenta desde el 22-oct en UTC (old_model), como el encabezado y Ganadas y
@@ -696,11 +718,16 @@ def days_board(rows: list, parlays: list | None = None, now=None, upcoming: list
     picks = _pick_items(rows, today)
     up = _upcoming_items(upcoming, today)
     out = {}
-    for key, items in (("rule", [i for i in picks + up if i["rule"]]), ("picks", picks + up),
-                       ("parlays", [i for i in _parlay_items(parlays, today) if i["date"] >= since])):
+    groups = [("rule", [i for i in picks + up if i["rule"]], since), ("picks", picks + up, since),
+              ("parlays", [i for i in _parlay_items(parlays, today) if i["date"] >= since], since)]
+    if logic is not None:
+        l_since = logic.get("since") or since
+        groups.append(("logic", [i for i in _pick_items(logic["rows"], today) + _upcoming_items(logic.get("upcoming"), today)
+                                 if i["date"] >= l_since], l_since))
+    for key, items, start in groups:
         days = _day_list(items, today)
-        out[key] = {"days": days, "trend": _trend(days, today), "weeks": _weeks(days),
-                    "total": _record([i for i in items if i["result"] in PLAYED])}
+        out[key] = {"days": days, "trend": _trend(days, today), "weeks": _weeks(days), "since": start,
+                    "total": _record([i for i in items if i["result"] in PLAYED and not i.get("apart")])}
     return {"groups": out, "today": today, "since": since}
 
 

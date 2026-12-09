@@ -76,7 +76,8 @@ def test_results_has_days_leagues_types_and_more_charts_with_one_selector(page):
         assert f'id="{el_id}"' in res, el_id
     for gone in ('id="dgroups"', 'id="rgroups"', 'id="lgroups"', 'id="cdaily"', 'id="rleagues"', 'id="cfam"'):
         assert gone not in page                                     # lo repetido se quitó
-    assert re.findall(r'id="rsel".*?</div>', res, re.S)[0].count("data-g=") == 3
+    # v2.24.0 (9-dic-26): y los picks por lógica, con las mismas gráficas
+    assert re.findall(r'id="rsel".*?</div>', res, re.S)[0].count("data-g=") == 4
 
 
 def test_matches_and_teams_together(page):

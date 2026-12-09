@@ -27,7 +27,7 @@ decisión.
 
 | # | Documento | Qué tiene |
 |---|---|---|
-| 10 | [Dashboard](10-dashboard.md) | El `.exe` de la PC del dueño: las 5 pestañas (Por lógica desde v2.23.0), cuánto se apuesta, supervisor, instalación y versiones |
+| 10 | [Dashboard](10-dashboard.md) | El `.exe` de la PC del dueño: las 5 pestañas (Por lógica desde v2.23.0, también en Resultados desde v2.24.0), cuánto se apuesta, supervisor, instalación y versiones |
 | 11 | [Telegram](11-telegram.md) | Los mensajes de la mañana, del día, de la noche y de la semana, los picks finales y el canal |
 
 ## Para trabajar en el programa

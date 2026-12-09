@@ -142,6 +142,8 @@ def dash(monkeypatch):
             return pd.DataFrame()
         if "FROM espn_matches" in s:                 # copas y amistosos (22-oct-26): ninguno aquí
             return pd.DataFrame()
+        if "FROM logic_picks" in s:                  # los por lógica (v2.24.0): aquí la tabla no existe
+            return pd.DataFrame()
         raise AssertionError(s[:90])
     monkeypatch.setattr(d, "_q", fake_q)
     return d
