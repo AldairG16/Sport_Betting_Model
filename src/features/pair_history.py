@@ -141,9 +141,16 @@ def _pairs_sql(table: str, cols: str, h: str, a: str, k: int) -> str:
         WHERE m.home_goals IS NOT NULL AND m.away_goals IS NOT NULL"""
 
 
-def load_pairs(engine, pairs: list) -> list:
+_MATCH_PROPS = (", m.home_corners, m.away_corners, m.home_yellow + COALESCE(m.home_red, 0) AS home_cards, "
+                "m.away_yellow + COALESCE(m.away_red, 0) AS away_cards")
+_ESPN_PROPS = ", m.home_corners, m.away_corners, m.home_cards, m.away_cards"
+
+
+def load_pairs(engine, pairs: list, props: bool = False) -> list:
     """Todos los partidos (liga y copa) de esas parejas [(home, away)] en minúsculas. Una consulta por tabla:
-    pocas filas por pareja (la de más, ~60)."""
+    pocas filas por pareja (la de más, ~60). props (8-dic-26, «Por lógica»): también los córners y las
+    tarjetas de cada partido (home_corners, away_corners, home_cards, away_cards; tarjetas = amarillas +
+    rojas, como props_fair)."""
     pairs = sorted({(str(h).lower(), str(a).lower()) for h, a in pairs if h and a})
     if not pairs:
         return []
@@ -151,12 +158,14 @@ def load_pairs(engine, pairs: list) -> list:
     for i, (h, a) in enumerate(pairs):
         p[f"h{i}"], p[f"a{i}"] = h, a
     rows = pd.read_sql(text(_pairs_sql(
-        "matches", "m.date, m.league, LOWER(m.home_team) AS h, LOWER(m.away_team) AS a, m.home_goals, m.away_goals",
+        "matches", "m.date, m.league, LOWER(m.home_team) AS h, LOWER(m.away_team) AS a, m.home_goals, m.away_goals"
+        + (_MATCH_PROPS if props else ""),
         "LOWER(m.home_team)", "LOWER(m.away_team)", len(pairs))), engine, params=p).to_dict("records")
     try:
         cups = pd.read_sql(text(_pairs_sql(
             "espn_matches", "m.kickoff AS date, m.competition AS league, m.kind, m.home AS h, m.away AS a, "
-            "m.home_goals, m.away_goals", "m.home", "m.away", len(pairs))), engine, params=p).to_dict("records")
+            "m.home_goals, m.away_goals" + (_ESPN_PROPS if props else ""), "m.home", "m.away", len(pairs))),
+            engine, params=p).to_dict("records")
     except Exception as e:
         if "does not exist" not in str(e):           # la tabla nace con la primera carga de copas
             raise

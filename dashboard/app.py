@@ -1061,6 +1061,69 @@ def api_board_parlay():
                                                if x not in _pl.LEAGUES]}})
 
 
+# ── Por lógica (v2.23.0, 8-dic-26) ──
+# Los picks cambian dos veces al día (morning y evening) y se cobran en la noche: la respuesta se guarda y solo
+# se vuelve a leer la tabla cuando cambió (una fila de consulta cada vez; plan gratis de Neon).
+_LOGIC_CACHE: dict = {"ver": None, "data": None}
+_LOGIC_VERSION_SQL = "SELECT COUNT(*) AS n, MAX(picked_at) AS p, MAX(resolved_at) AS r FROM logic_picks"
+_LOGIC_COLS = ("id, match, match_date, league, display, market, label, family, logic_prob, base_prob, casas_prob, "
+               "playdoit_odds, result, profit, pa_paid")
+LOGIC_HISTORY_DAYS = 14
+_LOGIC_FAMILY_SQL = """
+    SELECT family,
+           COUNT(*) FILTER (WHERE result IN ('win', 'half_win', 'loss', 'half_loss', 'push')) AS n,
+           COUNT(*) FILTER (WHERE result IN ('win', 'half_win')) AS won,
+           COUNT(*) FILTER (WHERE result IN ('loss', 'half_loss')) AS lost,
+           COUNT(*) FILTER (WHERE result = 'push') AS push,
+           SUM(profit) FILTER (WHERE result IN ('win', 'half_win', 'loss', 'half_loss', 'push')) AS units,
+           COUNT(*) FILTER (WHERE profit IS NOT NULL AND result IN ('win', 'half_win', 'loss', 'half_loss', 'push')) AS priced,
+           COUNT(*) FILTER (WHERE casas_prob IS NOT NULL AND result IN ('win', 'half_win', 'loss', 'half_loss')) AS n_c,
+           COUNT(*) FILTER (WHERE casas_prob IS NOT NULL AND result IN ('win', 'half_win')) AS won_c,
+           SUM(casas_prob) FILTER (WHERE casas_prob IS NOT NULL AND result IN ('win', 'half_win', 'loss', 'half_loss')) AS exp_c,
+           SUM(logic_prob) FILTER (WHERE casas_prob IS NOT NULL AND result IN ('win', 'half_win', 'loss', 'half_loss')) AS exp_logic
+    FROM logic_picks GROUP BY family
+"""
+
+
+@app.route("/api/board/logic")
+def api_board_logic():
+    """La pestaña «Por lógica»: lo por jugar con su porqué, lo cobrado de los últimos LOGIC_HISTORY_DAYS días y
+    cómo le va contra las casas desde el primero (dashboard/logic_board.py)."""
+    from dashboard.logic_board import logic_board
+    from src.models import logic_picks as _lp
+    ver = _q(_LOGIC_VERSION_SQL, optional=True)
+    if ver.empty:
+        return _no_data("Todavía no hay picks por lógica: se guardan desde el primer morning de v2.23.0.")
+    key = tuple(str(x) for x in ver.iloc[0].tolist())
+    if _LOGIC_CACHE["ver"] != key or _LOGIC_CACHE["data"] is None:
+        up = _q(f"SELECT {_LOGIC_COLS}, reason FROM logic_picks WHERE match_date > NOW() - INTERVAL '3 hours' "
+                f"AND result IS NULL")
+        hist = _q(f"SELECT {_LOGIC_COLS} FROM logic_picks WHERE result IS NOT NULL "
+                  f"AND match_date > NOW() - make_interval(days => :d)", {"d": LOGIC_HISTORY_DAYS})
+        fams = _q(_LOGIC_FAMILY_SQL)
+        if g.get("partial"):
+            return _no_data()
+        _LOGIC_CACHE.update(ver=key, data=logic_board(up.to_dict("records"), hist.to_dict("records"),
+                                                      fams.to_dict("records")))
+    return jsonify({"ok": True, **_LOGIC_CACHE["data"],
+                    "rules": {"firm_min": _lp.FIRM_MIN, "firm_max": _lp.FIRM_MAX, "min_odds_us": _odds_us(_lp.MIN_ODDS),
+                              "venue_n": _lp.VENUE_N, "h2h_min": _lp.H2H_MIN, "h2h_max": _lp.H2H_MAX_W,
+                              "history_days": LOGIC_HISTORY_DAYS}})
+
+
+@app.route("/api/board/logic/<int:pick_id>")
+def api_board_logic_one(pick_id: int):
+    """El detalle de un pick por lógica: cada mercado (lógica, lo normal, las casas y PlayDoit), los datos de
+    cada equipo y entre ellos. Solo cuando se abre el partido."""
+    import json as _json
+    d = _q("SELECT reason, facts FROM logic_picks WHERE id = :i", {"i": pick_id})
+    if d.empty:
+        return _no_data("No se encontró ese pick")
+    f = d.iloc[0]["facts"]
+    return jsonify({"ok": True, "reason": d.iloc[0]["reason"],
+                    "facts": _json.loads(f) if isinstance(f, str) else f})
+
+
 @app.route("/api/board/teams")
 def api_board_teams():
     from dashboard import board as _b
@@ -1392,6 +1455,7 @@ PAGE = """<!DOCTYPE html>
 <div class="tabs" id="tabs">
   <button class="tab" data-tab="proximos">Próximos</button>
   <button class="tab" data-tab="parlay">Parlay</button>
+  <button class="tab" data-tab="logica" title="Un pick por partido con los datos, la simulación y la lógica de un especialista, sin el mercado: solo para medir">Por lógica</button>
   <button class="tab" data-tab="resultados" title="Por día, la tendencia, por liga, por tipo de apuesta y las gráficas">Resultados</button>
   <button class="tab" data-tab="partidos" title="Los partidos jugados y la historia de cada equipo">Partidos</button>
 </div>
@@ -1422,6 +1486,20 @@ PAGE = """<!DOCTYPE html>
     <div class="tbl"><table><thead><tr><th>Día</th><th>Parlay</th><th>Partidos</th><th>Momio</th><th>Resultado</th></tr></thead>
       <tbody id="mhist"></tbody></table></div>
   </details>
+</div>
+
+<div class="pane" id="tab-logica">
+  <div class="small muted" id="gkrule" style="margin-bottom:8px"></div>
+  <div class="day">Por jugar</div>
+  <div id="gknext" class="muted">Cargando…</div>
+  <div class="day">Cómo le va contra las casas · desde el 8 dic</div>
+  <div class="small" id="gkverdict" style="margin:0 0 8px"></div>
+  <div class="kpis" id="gkkpis"></div>
+  <div class="tbl"><table><thead><tr><th>Tipo de apuesta</th><th title="Ganadas - perdidas">G-P</th><th>Acierto</th><th>Con momio de las casas</th><th>Apostando <span class="stk">50</span></th></tr></thead>
+    <tbody id="gkfam"></tbody></table></div>
+  <div class="day">Ya cobrados · últimos 14 días</div>
+  <div class="tbl"><table><thead><tr><th>Día</th><th>Partido</th><th>Pick por lógica</th><th>Lógica</th><th>Casas</th><th>Momio</th><th>Resultado</th></tr></thead>
+    <tbody id="gkhist"></tbody></table></div>
 </div>
 
 <div class="pane" id="tab-resultados">

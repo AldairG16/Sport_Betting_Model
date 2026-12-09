@@ -1,0 +1,401 @@
+"""
+Por lógica (v2.23.0, 8-dic-26). El dueño: "necesito que agreguemos una nueva pestaña … por lógica … si 2
+equipos tienen muchos goles por ende meterán goles … si un equipo es muy defensivo pues no recibe goles …
+rivalidades, historial entre ellos, pero no nos vamos a basar tanto en el mercado". Eligió 1a (solo para ver y
+medir, aparte del 🎯), todos los mercados, 3a (el mercado no pesa nada), 4a (un pick por partido, el más
+firme) y 5a (sin Telegram).
+"""
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from src.models import logic_picks as L
+
+KICK = pd.Timestamp("2026-12-12T14:30Z")
+LEAGUE = "soccer_germany_bundesliga"
+
+
+def _mvs(**kw):
+    r = {"match": "Dortmund vs Augsburg", "match_date": KICK, "league": LEAGUE, "p_home": .66, "p_draw": .19,
+         "p_away": .15, "pin_home": .64, "pin_draw": .20, "pin_away": .16, "lam_home": 2.1, "lam_away": 1.0,
+         "p_over25": .62, "p_btts": .55, "skipped_at": None, "created_at": pd.Timestamp("2026-12-08T12:00Z")}
+    r.update(kw)
+    return pd.DataFrame([r])
+
+
+def _up(**kw):
+    u = {"home_team": "Borussia Dortmund", "away_team": "FC Augsburg", "home_team_norm": "dortmund",
+         "away_team_norm": "augsburg", "pin_home_odds": 1.5, "pin_draw_odds": 4.6, "pin_away_odds": 6.0,
+         "consensus_home_odds": 1.48, "consensus_draw_odds": 4.5, "consensus_away_odds": 5.8,
+         "home_odds": 1.52, "draw_odds": 4.7, "away_odds": 6.2, "consensus_over25_odds": 1.55,
+         "consensus_under25_odds": 2.45, "over25_odds": 1.58, "under25_odds": 2.5, "btts_yes_odds": 1.65,
+         "btts_no_odds": 2.15, "corners_line": 9.5, "corners_over_odds": 1.85, "corners_under_odds": 1.95,
+         "cards_line": 4.5, "cards_over_odds": 2.0, "cards_under_odds": 1.8}
+    u.update(kw)
+    return pd.DataFrame([u])
+
+
+VENUE = {("dortmund", True): {"n": 10, "gf": 2.6, "ga": 1.1, "w": 7, "d": 2, "l": 1, "scored": 10, "conceded": 7,
+                              "over25": 7, "btts": 6},
+         ("augsburg", False): {"n": 10, "gf": 1.0, "ga": 2.0, "w": 2, "d": 2, "l": 6, "scored": 6, "conceded": 9,
+                               "over25": 6, "btts": 5}}
+LEAGUES = {LEAGUE: (1.75, 1.40)}
+
+
+def _props(h, a, league, kickoff):
+    return {"corners": {"mu": 10.4, "league_mu": 9.8, "home": [6.1, 3.9, 10], "away": [4.2, 5.5, 10]},
+            "cards": {"mu": 4.1, "league_mu": 4.3, "home": [1.8, 2.1, 10], "away": [2.2, 1.9, 10]}}
+
+
+PAIRS = [{"date": f"202{y}-0{m}-10", "h": "dortmund", "a": "augsburg", "home_goals": 3, "away_goals": 1,
+          "home_corners": 6, "away_corners": 4, "home_cards": 2, "away_cards": 3} for y in (3, 4, 5) for m in (2, 8)]
+
+
+def _build(mvs=None, up=None, venue=VENUE, props=_props, pairs=PAIRS):
+    return L.build_logic(mvs if mvs is not None else _mvs(), up if up is not None else _up(), venue, LEAGUES,
+                         props, pairs, ratio=0.97, names=lambda x: x.title())
+
+
+# ─── la lógica ───────────────────────────────────────────────────────────────
+
+def test_a_team_that_scores_at_home_against_a_leaky_visitor_expects_more_goals():
+    league = (1.5, 1.2)
+    normal = L.data_lambdas({"n": 10, "gf": 1.5, "ga": 1.2}, {"n": 10, "gf": 1.2, "ga": 1.5}, league)
+    assert normal == pytest.approx(league)                                       # dos equipos normales: lo normal
+    attack = L.data_lambdas({"n": 10, "gf": 2.5, "ga": 1.2}, {"n": 10, "gf": 1.2, "ga": 2.4}, league)
+    assert attack[0] > 2.0                                                       # goleador contra defensa que recibe
+    wall = L.data_lambdas({"n": 10, "gf": 1.5, "ga": 0.5}, {"n": 10, "gf": 1.2, "ga": 1.5}, league)
+    assert wall[1] < 0.8                                                         # un local muy defensivo no recibe
+    few = L.data_lambdas({"n": 1, "gf": 5.0, "ga": 1.2}, {"n": 1, "gf": 1.2, "ga": 1.5}, league)
+    assert few[0] < 2.2                                                          # un solo partido se parece a su liga
+    assert L.data_lambdas(None, {"n": 0}, league) is None
+
+
+def test_between_them_moves_a_little_and_never_more_than_a_quarter():
+    assert L.h2h_weight(2) == 0 and L.h2h_weight(None) == 0                      # menos de 3: nada
+    assert 0 < L.h2h_weight(3) < L.h2h_weight(10) < L.h2h_weight(100) < L.H2H_MAX_W
+    lh, la, w = L.logic_lambdas((1.5, 1.0), (1.5, 1.0), h2h_goals=6.0, h2h_n=50)
+    assert 2.5 < lh + la < 2.5 + 0.25 * 3.5 and lh / la == pytest.approx(1.5)    # sube el total, igual reparto
+    assert L.logic_lambdas((2.0, 1.0), (1.0, 1.0))[:2] == pytest.approx((1.5, 1.0))   # mitad y mitad
+    assert L.logic_lambdas(None, (1.0, 1.0))[:2] == pytest.approx((1.0, 1.0))
+    assert L.logic_lambdas(None, None) is None
+
+
+def test_the_firmest_pick_is_where_the_match_leaves_normal_the_most():
+    ms = [{"market": "home_win", "logic": .66, "base": .45, "odds": 1.43},
+          {"market": "over25", "logic": .62, "base": .55, "odds": 1.6},
+          {"market": "dc_1x", "logic": .86, "base": .70, "odds": None},             # más de 85: no paga nada
+          {"market": "corners_over_8.5", "logic": .70, "base": .40, "odds": 1.15},   # a -667: más corto que -500
+          {"market": "btts", "logic": .58, "base": .30, "odds": 1.9}]                # no llega a 60
+    assert L.firmest(ms)["market"] == "home_win"
+    low = [{"market": "btts", "logic": .55, "base": .52, "odds": 1.9},
+           {"market": "under25", "logic": .58, "base": .45, "odds": None}]
+    assert L.firmest(low)["market"] == "under25"                                 # nada llega a 60: lo más probable
+
+
+def test_every_analyzed_match_gets_one_pick_with_its_reason_in_plain_words():
+    rows = _build()
+    assert len(rows) == 1
+    r = rows[0]
+    assert (r["market"], r["label"], r["family"]) == ("home_win", "Gana Borussia Dortmund", "Ganador")
+    assert r["display"] == "Borussia Dortmund vs FC Augsburg"
+    assert 0.60 <= r["logic_prob"] <= 0.85 and r["base_prob"] < 0.5
+    assert r["reason"].startswith("Borussia Dortmund en casa: ganó 7, empató 2 y perdió 1 de sus últimos 10")
+    assert "entre ellos: Borussia Dortmund ganó 6" in r["reason"]
+    assert r["reason"].endswith("66 de cada 100 según la lógica (lo normal en su liga: 45).")
+    f = r["facts"]
+    json.dumps(f)                                                                # se guarda como JSONB
+    fams = {m[2] for m in f["markets"]}
+    assert fams == {"Ganador", "Doble oportunidad", "Goles", "Ambos anotan", "Córners", "Tarjetas"}   # todos (2)
+    assert {m[0] for m in f["markets"]} >= {"over_1.5", "over25", "over_3.5", "btts_no", "dc_x2",
+                                             "corners_under_9.5", "cards_over_4.5"}
+
+
+def test_every_market_it_can_pick_is_one_the_program_knows_how_to_settle():
+    from src.utils.output_checks import settle_independent
+    score = {"home_goals": 2, "away_goals": 1, "home_corners": 6, "away_corners": 4, "home_yellow": 2,
+             "away_yellow": 3, "home_red": 0, "away_red": 1}
+    for m in _build()[0]["facts"]["markets"]:
+        assert settle_independent(m[0], score) in ("win", "loss"), m[0]
+
+
+def test_the_market_does_not_move_the_logic_pick():
+    # 3a: las casas solo se ven al lado; con otros momios el pick y su probabilidad son los mismos
+    a = _build()[0]
+    b = _build(up=_up(pin_home_odds=2.6, pin_draw_odds=3.3, pin_away_odds=2.9, consensus_home_odds=2.5,
+                      consensus_over25_odds=2.3, consensus_under25_odds=1.6, corners_line=11.5))[0]
+    assert (a["market"], a["logic_prob"], a["base_prob"]) == (b["market"], b["logic_prob"], b["base_prob"])
+    assert a["casas_prob"] != b["casas_prob"]
+
+
+def test_goals_and_corners_follow_the_teams():
+    goals = _build(mvs=_mvs(p_home=.36, p_draw=.30, p_away=.34, lam_home=1.9, lam_away=1.8),
+                   venue={("dortmund", True): {**VENUE[("dortmund", True)], "gf": 2.9, "ga": 2.2},
+                          ("augsburg", False): {**VENUE[("augsburg", False)], "gf": 2.0, "ga": 2.6}})[0]
+    assert goals["family"] == "Goles" and goals["label"].startswith("Más de")
+    assert "Borussia Dortmund mete 2.9 y recibe 2.2 goles por partido en casa" in goals["reason"]
+
+    def corners(h, a, league, kickoff):
+        return {"corners": {"mu": 13.0, "league_mu": 9.5, "home": [8.0, 5.0, 10], "away": [6.5, 6.0, 10]}}
+    c = _build(mvs=_mvs(p_home=.36, p_draw=.30, p_away=.34, lam_home=1.3, lam_away=1.1), venue={}, props=corners,
+               pairs=[])[0]
+    assert c["family"] == "Córners" and c["label"].startswith("Más de")
+    assert "Borussia Dortmund saca 8.0 córners por partido y le sacan 5.0 (sus últimos 10)" in c["reason"]
+    assert "se esperan 13.0 córners; en su liga lo normal es 9.5" in c["reason"]
+
+
+def test_a_rivalry_with_many_cards_raises_the_cards():
+    calm = L.h2h_facts([], "dortmund", "augsburg", KICK)
+    hot = L.h2h_facts([{**p, "home_cards": 5, "away_cards": 4} for p in PAIRS], "dortmund", "augsburg", KICK)
+    assert calm is None and hot["cards"] == 9.0 and hot["cards_n"] == 6
+    mu, w = L.nudge(4.1, hot["cards"], hot["cards_n"])
+    assert 4.1 < mu < 4.1 + 0.25 * (9.0 - 4.1) and w > 0
+    # un partido de hoy ya cargado no cuenta en su propio historial (36 h, pair_history)
+    today = {**PAIRS[0], "date": "2026-12-12"}
+    assert L.h2h_facts([today], "dortmund", "augsburg", KICK) is None
+
+
+def test_without_history_or_model_goals_it_still_picks():
+    rows = _build(mvs=_mvs(lam_home=None, lam_away=None), venue={}, props=None, pairs=[])
+    assert len(rows) == 1 and rows[0]["market"]                                  # nunca se esconde
+    assert rows[0]["facts"]["goals"]["logic"] == [1.75, 1.4]                     # los de su liga
+
+
+def test_double_chance_has_the_casas_and_an_estimated_playdoit_price():
+    from src.models.program_picks import _num
+    c = L.casas_view(_mvs().iloc[0].to_dict(), next(_up().itertuples(index=False)), ratio=1.0)
+    pin = [1 / 1.5, 1 / 4.6, 1 / 6.0]
+    assert c["dc_1x"]["casas"] == pytest.approx((pin[0] + pin[1]) / sum(pin))
+    assert _num(c["dc_1x"]["odds"]) == pytest.approx(1 / (1 / 1.48 + 1 / 4.5))
+    assert c["corners_over_9.5"]["odds"] == pytest.approx(1.85 * 0.96)
+    assert c["over_1.5"]["estimated"] and c["over_1.5"]["odds"] is None          # sin momio real: no cuenta dinero
+
+
+# ─── guardar y cobrar ────────────────────────────────────────────────────────
+
+class _Conn:
+    def __init__(self, log):
+        self.log = log
+
+    def execute(self, sql, params=None):
+        self.log.append((" ".join(str(sql).split()), params))
+        return type("R", (), {"rowcount": 0})()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+class _Engine:
+    def __init__(self):
+        self.log = []
+
+    def begin(self):
+        return _Conn(self.log)
+
+
+def test_a_match_espn_already_started_keeps_its_logic_pick(monkeypatch):
+    from src.features import pair_history as PH
+    from src.models import program_picks as PP
+    mvs = pd.concat([_mvs(), _mvs(match="Bayern vs Mainz", league=LEAGUE)], ignore_index=True)
+    up = pd.concat([_up(), _up(home_team="Bayern", away_team="Mainz", home_team_norm="bayern",
+                               away_team_norm="mainz")], ignore_index=True)
+    reads = []
+
+    def read_sql(sql, engine, params=None):
+        s = " ".join(str(sql).split())
+        reads.append(s)
+        if "FROM model_vs_sharp" in s:
+            return mvs
+        if "FROM upcoming_matches" in s:
+            return up
+        if "GROUP BY team, at_home" in s:
+            assert params["n"] == 10 and len(params["teams"]) == 4                  # los 4 equipos, normalizados
+            return pd.DataFrame([{"team": "dortmund", "at_home": True, "n": 10, "gf": 2.6, "ga": 1.1, "w": 7, "d": 2,
+                                  "l": 1, "scored": 10, "conceded": 7, "over25": 7, "btts": 6}])
+        if "GROUP BY league" in s:
+            return pd.DataFrame([{"league": LEAGUE, "n": 300, "h": 1.75, "a": 1.40}])
+        raise AssertionError(s)
+    monkeypatch.setattr(L.pd, "read_sql", read_sql)
+    monkeypatch.setattr(L, "_props_for", lambda engine, teams, kicks: None)
+    monkeypatch.setattr(PH, "load_pairs", lambda engine, pairs, props=False: [] if props else 1 / 0)
+    monkeypatch.setattr(PP, "_ratio", lambda engine: 0.97)
+    from src.utils.team_normalizer import normalize_team
+    monkeypatch.setattr(PP, "started_early", lambda engine, normalize, now: {PP.match_key("Bayern", "Mainz", normalize_team)})
+    saved = []
+    monkeypatch.setattr(L, "_upsert", lambda conn, rows: saved.extend(rows))
+    assert L.snapshot_logic(engine=_Engine()) == 1
+    assert [r["match"] for r in saved] == ["Dortmund vs Augsburg"]
+    mvs_sql = next(s for s in reads if "FROM model_vs_sharp" in s)
+    assert "SELECT *" not in mvs_sql and "lam_home" in mvs_sql                   # solo las columnas que usa
+
+
+def test_the_upsert_never_touches_a_settled_or_started_pick():
+    log = []
+    row = {**_build()[0]}
+    L._upsert(_Conn(log), [row])
+    sql, params = log[0]
+    assert "WHERE logic_picks.result IS NULL AND logic_picks.match_date > NOW()" in sql
+    assert json.loads(params["facts0"])["home"] == "Borussia Dortmund"
+
+
+def test_it_settles_at_the_playdoit_price_and_without_price_only_the_result(monkeypatch):
+    from src.models import program_picks as PP
+    from src.models import save_bets as SB
+    pending = pd.DataFrame([{"id": 1, "match": "Dortmund vs Augsburg", "match_date": KICK, "market": "home_win",
+                             "league": LEAGUE, "playdoit_odds": 1.45},
+                            {"id": 2, "match": "Bayern vs Mainz", "match_date": KICK, "market": "over_1.5",
+                             "league": LEAGUE, "playdoit_odds": None}])
+    monkeypatch.setattr(L.pd, "read_sql", lambda sql, engine, params=None: pending)
+    monkeypatch.setattr(SB, "_preload_matches", lambda dates: pd.DataFrame())
+    monkeypatch.setattr(SB, "plan_shadow_resolutions",
+                        lambda p, m: [{"id": r["id"], "result": "win", "profit": r["odds"] - 1} for r in p.to_dict("records")])
+    monkeypatch.setattr(PP, "_with_early_payout", lambda engine, plan, rows, what="": [{**x, "pa_paid": False} for x in plan])
+    eng = _Engine()
+    st = L.resolve_logic(engine=eng)
+    assert st["resolved"] == 2
+    upd = next(p for s, p in eng.log if s.startswith("UPDATE logic_picks SET result = :result"))
+    assert [(x["id"], x["profit"]) for x in upd] == [(1, pytest.approx(0.45)), (2, None)]
+
+
+def test_it_runs_after_the_program_picks_every_morning_and_evening(monkeypatch):
+    from tests.test_program_picks import _steps
+    for fn in ("run_morning", "run_evening"):
+        names, steps, O = _steps(monkeypatch, fn)
+        assert steps["Picks por lógica"] is O.step_logic_picks
+        assert names.index("Picks por lógica") == names.index("Picks del programa") + 1
+    names, _, _ = _steps(monkeypatch, "run_closing")
+    assert "Picks por lógica" not in names                                       # cada 30 min sería leer de más
+
+
+# ─── el chequeo diario ───────────────────────────────────────────────────────
+
+def test_the_daily_check_flags_a_match_without_its_logic_pick():
+    from src.utils.output_checks import missing_logic
+    rows = [{"match": "dortmund vs augsburg", "match_date": KICK, "has_logic": True},
+            {"match": "bayern vs mainz", "match_date": KICK, "has_logic": False}]
+    assert missing_logic(rows) == ["bayern vs mainz 2026-12-12 14:30"]
+    assert missing_logic(rows[:1]) == []
+
+
+# ─── el dashboard ────────────────────────────────────────────────────────────
+
+def _db_row(i, result=None, profit=None, family="Ganador", casas=0.63, logic=0.66, odds=1.45):
+    return {"id": i, "match": "dortmund vs augsburg", "match_date": KICK, "league": LEAGUE,
+            "display": "Borussia Dortmund vs FC Augsburg", "market": "home_win", "label": "Gana Borussia Dortmund",
+            "family": family, "logic_prob": logic, "base_prob": 0.45, "casas_prob": casas, "playdoit_odds": odds,
+            "result": result, "profit": profit, "pa_paid": None, "reason": "Porque sí."}
+
+
+def test_the_board_says_how_it_goes_against_the_casas():
+    from dashboard import logic_board as LB
+    fams = [{"family": "Ganador", "n": 40, "won": 26, "lost": 14, "push": 0, "units": -1.2, "priced": 38, "n_c": 40,
+             "won_c": 26, "exp_c": 27.0, "exp_logic": 28.4},
+            {"family": "Goles", "n": 0, "won": 0, "lost": 0, "push": 0, "units": None, "priced": 0, "n_c": 0,
+             "won_c": 0, "exp_c": None, "exp_logic": None}]
+    b = LB.logic_board([_db_row(1)], [_db_row(2, "win", 0.45)], fams)
+    a = b["record"]["all"]
+    assert (a["n"], a["won"], a["hit"], a["extra_pts"], a["per_100"]) == (40, 26, 0.65, -2.5, -3.2)
+    assert [x["family"] for x in b["record"]["by_family"]] == ["Ganador"]       # sin cobrados no sale
+    assert b["verdict"].startswith("Por ahora la lógica no le gana a las casas: acierta -2.5 de cada 100")
+    assert b["upcoming"][0]["us"] == "-222" and b["upcoming"][0]["icon"] == "🏆"
+    assert b["upcoming"][0]["league"] == "Bundesliga" and b["history"][0]["result"] == "win"
+    few = LB.logic_board([], [], [{**fams[0], "n_c": 12}])
+    assert "hacen falta 30" in few["verdict"]
+
+
+def test_the_tab_reads_the_table_again_only_when_it_changed(monkeypatch):
+    import dashboard.app as dash
+    seen, ver = [], {"v": ("5", "2026-12-08 12:00", "None")}
+
+    def fake_q(sql, params=None, optional=False):
+        s = " ".join(str(sql).split())
+        seen.append(s)
+        if s.startswith("SELECT COUNT(*) AS n, MAX(picked_at)"):
+            return pd.DataFrame([dict(zip(("n", "p", "r"), ver["v"]))])
+        if "reason FROM logic_picks" in s:
+            return pd.DataFrame([_db_row(1)])
+        if "GROUP BY family" in s:
+            return pd.DataFrame(columns=["family"])
+        if "WHERE id = :i" in s:
+            assert params == {"i": 7}
+            return pd.DataFrame([{"reason": "Porque sí.", "facts": json.dumps({"home": "Borussia Dortmund"})}])
+        return pd.DataFrame(columns=list(_db_row(0)))
+    monkeypatch.setattr(dash, "_q", fake_q)
+    monkeypatch.setitem(dash._LOGIC_CACHE, "ver", None)
+    c = dash.app.test_client()
+    d = c.get("/api/board/logic").get_json()
+    assert d["ok"] and d["upcoming"][0]["label"] == "Gana Borussia Dortmund" and d["rules"]["min_odds_us"] == "-500"
+    n = len(seen)
+    c.get("/api/board/logic")
+    assert len(seen) == n + 1                                                    # solo la versión
+    ver["v"] = ("6", "2026-12-08 18:00", "None")
+    c.get("/api/board/logic")
+    assert len(seen) == n + 1 + 4                                                # cambió: vuelve a leer
+    one = c.get("/api/board/logic/7").get_json()
+    assert one["ok"] and one["facts"]["home"] == "Borussia Dortmund"
+
+
+def test_the_page_has_the_tab():
+    import dashboard.app as dash
+    html = dash.app.test_client().get("/").get_data(as_text=True)
+    assert 'data-tab="logica"' in html and 'id="tab-logica"' in html and 'id="gknext"' in html
+
+
+def _node(code: str):
+    if not shutil.which("node"):
+        pytest.skip("sin node")
+    js = (Path(__file__).parent.parent / "dashboard" / "ui_es5.js").read_text(encoding="utf-8")
+    fns = []
+    for n in ("esc", "p100", "signed", "stakeTxt", "money", "gkPct", "gkUs", "gkResult", "gkVenue", "gkProp",
+              "logicDetailHtml"):
+        m = re.search(r"^function " + n + r"\(.*\}[ \t]*\n", js, re.M) or re.search(r"^function " + n + r"\(.*?^}\n", js, re.S | re.M)
+        assert m, n
+        fns.append(m.group(0))
+    out = subprocess.run(["node", "-e", "var STAKE = 100;\n" + "\n".join(fns) + code],
+                         capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+def test_the_detail_shows_every_market_with_the_logic_the_normal_and_the_casas():
+    f = _build()[0]["facts"]
+    got = _node("var d = " + json.dumps({"facts": f}) + ";\nconsole.log(JSON.stringify(["
+                "logicDetailHtml(d, {market: 'home_win'}).replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' '),"
+                "gkResult({result: 'win', profit: 0.45}).replace(/<[^>]+>/g, ''), gkResult({result: null}).replace(/<[^>]+>/g, '')]));")
+    text = got[0]
+    assert "Goles esperados : Borussia Dortmund 2.4 · FC Augsburg 1.0" in text
+    assert "Borussia Dortmund en casa 10 7-2-1 2.6 1.1" in text
+    assert "Córners : se esperan 10.4 (lo normal en su liga 9.8) · Borussia Dortmund saca 6.1 y le sacan 3.9" in text
+    assert "Entre ellos : 6 partidos" in text
+    assert "Gana Borussia Dortmund ← pick 66 45 +21 63 -230" in text
+    assert got[1] == "✅ ganada +45" and got[2] == "por jugar"
+
+
+def test_the_old_date_of_a_rescheduled_match_is_voided_here_too(monkeypatch):
+    # el 27-oct un reprogramado contaba dos veces en los picks (rescheduled.py): el pick por lógica tampoco
+    from src.models import rescheduled as R
+    old, new = pd.Timestamp("2026-12-12T14:30Z"), pd.Timestamp("2026-12-13T14:30Z")
+
+    def read_sql(sql, engine, params=None):
+        s = " ".join(str(sql).split())
+        if "FROM logic_picks" in s and "GROUP BY" in s:
+            return pd.DataFrame([{"match": "a vs b", "match_date": old, "written": old - pd.Timedelta(days=2)},
+                                 {"match": "a vs b", "match_date": new, "written": old}])
+        if "FROM live_scores" in s:
+            return pd.DataFrame([{"home": "a", "away": "b", "kickoff": new}])
+        raise RuntimeError('relation "x" does not exist')
+    monkeypatch.setattr(R.pd, "read_sql", read_sql)
+    eng = _Engine()
+    out = R.void_rescheduled(engine=eng)
+    assert out["logic_picks"] == 0                                               # _Conn devuelve rowcount 0
+    voids = [p for s, p in eng.log if s.startswith("UPDATE logic_picks SET result = 'stale'")]
+    assert [p["match_date"] for p in voids] == [old.to_pydatetime()]            # solo el horario que no se jugó

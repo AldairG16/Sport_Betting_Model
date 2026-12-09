@@ -11,19 +11,19 @@ Hay cuatro capas:
 | Capa | Cuándo | Qué revisa |
 |---|---|---|
 | **Watchdog** (`scripts/watchdog.py`) | 4 veces al día | Que la base conteste (y por qué no), que las cuotas estén al día, que cada corrida corra a su ritmo (`pipeline_runs`), el latido del analista |
-| **Chequeo de salidas** (`src/utils/output_checks.py`) | Cada noche (evening) | Lo que sale: 24 chequeos, abajo |
+| **Chequeo de salidas** (`src/utils/output_checks.py`) | Cada noche (evening) | Lo que sale: 26 chequeos, abajo |
 | **Auditoría del sistema** (`scripts/system_audit.py`) | Cada lunes (weekly) y a mano | 12 secciones, abajo |
 | **Auditoría semanal de sanidad** (`scripts/weekly_sanity_audit.py`) | Cada lunes | Repetidos, xG, calibración rodante, apuestas dobles, liquidación atorada, integridad numérica |
 
 Además, cada corrida avisa sus **errores tolerados** (los que no la tumbaron) y guarda lo que leyó de la base.
 
-### Los 24 chequeos de salidas
+### Los 26 chequeos de salidas
 
 | # | Qué revisa |
 |---|---|
-| 1 | La liquidación de lo resuelto en los últimos días, contra un cálculo independiente |
+| 1 | La liquidación de lo resuelto en los últimos días, contra un cálculo independiente (desde v2.23.0 también `logic_picks`) |
 | 2 | Resultados que faltan de partidos analizados (sin pospuestos ni anulados) |
-| 3 | Pendientes atorados más allá de la ventana de "stale" |
+| 3 | Pendientes atorados más allá de la ventana de "stale" (desde v2.23.0 también los picks por lógica) |
 | 4 | xG real fuera de escala |
 | 5 | Lo aprendido por el weekly al día |
 | 6, 6b | Los datos que alimentan al modelo (fechas espejo, fechas futuras, repetidos, tablas viejas) y los tiros de ESPN. `model_vs_sharp` y `program_picks` no cuentan como viejas si la última corrida no tenía partidos que analizar (`analysis_idle`, 11-nov-26) |
@@ -46,6 +46,7 @@ Además, cada corrida avisa sus **errores tolerados** (los que no la tumbaron) y
 | 23 | El respaldo semanal en la PC tiene menos de 10 días |
 | 24 | Un parlay ya fijo con un partido de su primera hora sin alineación esperó por ella (v2.18.0, 28-nov-26: el de 3 y el de 9 se fijaron a las 7:31 sin la del Bayern y perdieron solo por él) |
 | 25 | Ningún partido sale en dos parlays con bono desde el 1-dic-26 (v2.21.0: West Ham y Hammarby iban en el de 3, el de 6 y el de 9 y tumbaron los tres). El 7-dic avisó de Ajax–Utrecht y Besiktas–Samsunspor en el de 9 y en el de 3 #4: `snapshot_parlays` leía solo 1 día de parlays guardados y el domingo ya no veía el de 9 del sábado; desde el 8-dic lee 3 (`STORED_DAYS`, [08](08-picks-y-parlays.md)) |
+| 26 | Cada partido con pick del programa en las próximas 48 h tiene su pick por lógica (v2.23.0, 8-dic-26; `missing_logic`): los dos salen del mismo análisis del morning y el evening; si falta, falló el paso "Picks por lógica". No revisa nada hasta que haya un pick por lógica guardado: el evening del día de la instalación cobra (y crea la tabla) antes de su primer pick, y sin esto todos habrían salido como faltantes (la misma lección que `h2h_watch`). El 14 (nada se rehace con el partido empezado) también revisa `logic_picks` |
 | 5 (ampliado el 13-nov) | También vigila `big_names` (los grandes de nombre y cómo vienen, que se refrescan a diario): con 9 días sin refrescarse, avisa |
 | 5 (ampliado el 11-nov) | Lo aprendido por el weekly incluye la vigilancia de los supuestos del 🎯 (`favourite_watch`): si deja de correr 9 días, avisa |
 | 5 (ampliado el 7-dic) | También `h2h_watch` (entre ellos, vigilado cada semana, v2.22.0): si deja de correr 9 días, avisa. Entró después del weekly del 7-dic y cada evening decía "'h2h_watch' no existe"; desde el 8-dic una clave nueva va en `WEEKLY_KEYS_SINCE` con el día que entró y no es alarma hasta 9 días después |

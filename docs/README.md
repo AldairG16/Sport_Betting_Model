@@ -27,14 +27,14 @@ decisión.
 
 | # | Documento | Qué tiene |
 |---|---|---|
-| 10 | [Dashboard](10-dashboard.md) | El `.exe` de la PC del dueño: las 4 pestañas, cuánto se apuesta, supervisor, instalación y versiones |
+| 10 | [Dashboard](10-dashboard.md) | El `.exe` de la PC del dueño: las 5 pestañas (Por lógica desde v2.23.0), cuánto se apuesta, supervisor, instalación y versiones |
 | 11 | [Telegram](11-telegram.md) | Los mensajes de la mañana, del día, de la noche y de la semana, los picks finales y el canal |
 
 ## Para trabajar en el programa
 
 | # | Documento | Qué tiene |
 |---|---|---|
-| 12 | [Auditoría y chequeos](12-auditoria-y-chequeos.md) | El watchdog, el chequeo diario de salidas (24 chequeos), la auditoría del sistema (12 secciones) y cómo auditar |
+| 12 | [Auditoría y chequeos](12-auditoria-y-chequeos.md) | El watchdog, el chequeo diario de salidas (26 chequeos), la auditoría del sistema (12 secciones) y cómo auditar |
 | 13 | [Comandos](13-comandos.md) | Cómo correr cada modo, los agentes, las auditorías, las pruebas y el dashboard |
 | 14 | [Convenciones y preferencias del dueño](14-convenciones.md) | Cómo se trabaja: ramas, pruebas, idioma, y lo que el dueño pidió (palabras normales, momios americanos, nada a mano, nunca esconder un pick) |
 

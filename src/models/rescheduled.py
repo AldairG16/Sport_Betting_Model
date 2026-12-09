@@ -61,8 +61,10 @@ log = get_logger(__name__)
 WINDOW_DAYS = 3        # más lejos ya es otro partido (la vuelta de una copa, la segunda vuelta)
 
 # tabla: columna que dice cuándo se escribió la fila (se refresca al reescribirla)
+# logic_picks (v2.23.0, 8-dic-26): el pick por lógica de un horario que no se jugó también cuenta doble
 WRITTEN = {"program_picks": "picked_at", "shadow_bets": "created_at",
-           "model_proposals": "evaluated_at", "model_vs_sharp": "created_at", "program_parlays": "picked_at"}
+           "model_proposals": "evaluated_at", "model_vs_sharp": "created_at", "program_parlays": "picked_at",
+           "logic_picks": "picked_at"}
 VOID_SQL = {
     "program_picks": "UPDATE program_picks SET result = 'stale', profit = NULL, resolved_at = NOW() "
                      "WHERE match = :match AND match_date = :match_date AND result IS DISTINCT FROM 'stale'",
@@ -72,6 +74,8 @@ VOID_SQL = {
                    "WHERE match = :match AND match_date = :match_date AND result IS DISTINCT FROM 'stale'",
     "model_proposals": "UPDATE model_proposals SET result = 'stale', profit = NULL, resolved_at = NOW() "
                        "WHERE match = :match AND match_date = :match_date AND result IS DISTINCT FROM 'stale'",
+    "logic_picks": "UPDATE logic_picks SET result = 'stale', profit = NULL, resolved_at = NOW() "
+                   "WHERE match = :match AND match_date = :match_date AND result IS DISTINCT FROM 'stale'",
     "model_vs_sharp": "UPDATE model_vs_sharp SET skipped_at = NOW(), skip_reason = 'reprogramado' "
                       "WHERE match = :match AND match_date = :match_date AND skipped_at IS NULL",
 }
@@ -80,7 +84,7 @@ VOID_SQL = {
 RESTORE_SQL = {
     t: f"UPDATE {t} SET result = NULL, profit = NULL, resolved_at = NULL "
        "WHERE match = :match AND match_date = :match_date AND result = 'stale' AND resolved_at < match_date"
-    for t in ("program_picks", "program_parlays", "shadow_bets", "model_proposals")
+    for t in ("program_picks", "program_parlays", "shadow_bets", "model_proposals", "logic_picks")
 }
 RESTORE_SQL["model_vs_sharp"] = (
     "UPDATE model_vs_sharp SET skipped_at = NULL, skip_reason = NULL "
@@ -181,7 +185,7 @@ def alias_twins(rows: list, normalize) -> set:
 
 
 def _inputs(engine, days: int | None):
-    """(filas de las 5 tablas, tablas que existen, {match: [hora de ESPN]},
+    """(filas de las tablas de WRITTEN, tablas que existen, {match: [hora de ESPN]},
     {match: [fecha del feed de momios]}) de los últimos `days` días."""
     since = "" if days is None else f"WHERE match_date >= NOW() - INTERVAL '{int(days)} days'"
     rows, present = [], []

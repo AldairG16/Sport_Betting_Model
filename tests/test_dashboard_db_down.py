@@ -19,7 +19,7 @@ NO_DB = {"/api/health", "/api/version", "/api/gh/status", "/api/narrative"}
 # los que hacen algo (disparan workflows, gastan): no se llaman aquí
 ACTIONS = {"/api/gh/dispatch/<wf>", "/api/narrative/generate"}
 ARGS = {"/api/by/<dim>": "/api/by/league", "/api/match": "/api/match?home=a&away=b&date=2026-10-25T00:00:00Z",
-        "/api/board/team": "/api/board/team?name=a"}
+        "/api/board/team": "/api/board/team?name=a", "/api/board/logic/<int:pick_id>": "/api/board/logic/1"}
 
 
 def _routes():

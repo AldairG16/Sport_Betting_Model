@@ -4,9 +4,9 @@
 
 Un `.exe` que corre en la PC del dueño y se abre en el navegador: **http://127.0.0.1:5050**. Es
 `dashboard/app.py` (Flask) con `dashboard/ui_es5.js`; lee la base (no escribe, salvo su consumo y el
-respaldo). Versión en `VERSION` (2.22.0 en diciembre de 2026).
+respaldo). Versión en `VERSION` (2.23.0 en diciembre de 2026).
 
-**Pestañas** (4 desde v2.20.0, 30-nov-26; antes eran 8). El dueño: "tenemos demasiadas pestañas, busca unirlas,
+**Pestañas** (5 desde v2.23.0, 8-dic-26: se agregó Por lógica; 4 desde v2.20.0, 30-nov-26; antes eran 8). El dueño: "tenemos demasiadas pestañas, busca unirlas,
 compara cuáles se pueden unir y hazlo". Los nombres viejos (guardados en el navegador o en el enlace: `#dias`,
 `#ligas`, `#graficas`, `#anteriores`, `#equipos`) llevan a la nueva (`TAB_ALIAS`).
 
@@ -15,6 +15,7 @@ compara cuáles se pueden unir y hazlo". Los nombres viejos (guardados en el nav
 | Encabezado | Los 🎯 cobrados desde el 22-oct (cuántos se ganaron y lo que van dejando), **cuánto se apuesta a cada uno** (50, 100, 250, 500 o 1,000) y la hora de la última actualización |
 | Próximos | Cada partido de los próximos 3 días con su pick, el 🎯 o por qué no, de cada 100 (programa y Pinnacle), la alineación, la marca ⚠️ de las bajas que pesan (desde v2.17.0: le faltan los que meten un tercio de sus goles o le cambia la defensa) y el marcador en vivo |
 | Parlay | Los parlays por jugar y los ya cobrados; abajo, "Con otros mercados · solo para medir": cada parlay comparado con su gemelo de otros mercados (desde v2.16.0) |
+| Por lógica | Desde v2.23.0 (abajo): un pick por partido con los datos, la simulación y la lógica de un especialista, sin el mercado, con su porqué en palabras; al lado, lo normal de su liga, las casas y el momio de PlayDoit. Abrir un partido muestra cada apuesta y los datos de cada equipo. Abajo, cómo le va contra las casas y lo cobrado de 14 días. **Solo para medir**: no cambia el 🎯 ni llega a Telegram |
 | Resultados | Junta las que eran Por día, Ganadas y perdidas, Por liga y Gráficas, con un solo selector (🎯, todos los picks o parlays): la tendencia de 7 días; **"¿Y si hubiéramos apostado más?"**; un día a la vez con sus partidos; la gráfica de cada día y de cada semana; por liga (hoy o desde el 22-oct); por tipo de apuesta, mejores aciertos y fallos; y "Más gráficas" (se abre) |
 | Partidos | Junta las que eran Anteriores y Equipos: los partidos jugados con el resultado de cada pick; al escribir 3 letras de un equipo salen sus botones y su historia se abre arriba de la lista. Desde v2.18.0, un pick de goles que ya se decidió con el partido en juego sale ✅/❌ desde ese momento, provisional (`live_scores.decided_result`); los nombres de equipo, como los lee el dueño ("Willem II", "Racing de Santander") |
 
@@ -317,3 +318,19 @@ carpeta de trabajo `installer\dist`, donde vive el `.env`). Desde una sesión de
 se lanza con `Start-Process explorer.exe -ArgumentList "<Inicio>\Betting Dashboard.lnk"`,
 nunca con `Start-Process` directo sobre el `.exe`: el 24-sep-2026 Windows lo cerró junto
 con la sesión que lo había lanzado.
+
+**Por lógica (v2.23.0, 8-dic-26).** El dueño pidió "una nueva pestaña muy diferente a lo que ya tenemos … por
+lógica" y eligió 1a, todos los mercados, 3a, 4a y 5a (la regla, en [08](08-picks-y-parlays.md)).
+- **Por jugar**, por día: hora, liga, los dos equipos, el pick (🏆 ganador, 🛡️ doble oportunidad, ⚽ goles, 🔁
+  ambos anotan, ⛳ córners, 🟨 tarjetas) con su momio estimado de PlayDoit, "🧠 66 de cada 100 · lo normal en su
+  liga 45 · las casas 63" y el porqué en una línea. Al abrirlo (`/api/board/logic/<id>`, solo entonces se lee
+  `facts`): los goles esperados (cuánto del programa y cuánto de los datos), cada equipo en su cancha (partidos,
+  G-E-P, mete, recibe, anotó en, recibió gol en, más de 2.5), córners, tarjetas, entre ellos y **cada apuesta**
+  con la lógica, lo normal, la diferencia (de los números redondeados: 66 y 45 dicen +21), las casas y PlayDoit.
+- **Cómo le va contra las casas** desde el 8-dic: cobrados, ganados, acierto, cuántos ganó de los que tenían
+  momio de las casas contra cuántos esperaban ellas, los puntos de más y lo que dejó apostando la cantidad del
+  encabezado. En palabras (`logic_board.verdict`): con menos de 30 cobrados con momio de las casas, "todavía son
+  pocos partidos"; después, si le gana o no. Por tipo de apuesta y lo cobrado de los últimos 14 días.
+- **Lectura:** `/api/board/logic` guarda su respuesta (`_LOGIC_CACHE`) y solo vuelve a leer la tabla cuando
+  cambia su versión (cuántas filas y la última hora de pick y de cobro: una fila por consulta). Los picks cambian
+  dos veces al día y se cobran en la noche.

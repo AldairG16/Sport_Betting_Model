@@ -873,6 +873,11 @@ def _recent_measured_runs(engine) -> int:
                                      "AND bytes_read IS NOT NULL")).scalar() or 0)
 
 
+def missing_logic(rows: list) -> list:
+    """Los partidos con pick del programa sin pick por lógica (check 26). rows: {match, match_date, has_logic}."""
+    return [f"{r['match']} {str(r['match_date'])[:16]}" for r in rows if not _is_true(r.get("has_logic"))]
+
+
 def run_output_checks(engine=None, normalize=None, days: int = 3) -> list:
     """Corre todo y avisa cada problema como ERROR. Devuelve los avisos."""
     import pandas as pd
@@ -903,10 +908,11 @@ def run_output_checks(engine=None, normalize=None, days: int = 3) -> list:
 
     # 1) liquidación de lo resuelto en los últimos días
     rows = []
-    for table in ("bets_history", "shadow_bets", "model_proposals", "program_picks", "program_parlays"):
+    # v2.23.0 (8-dic-26): también los picks por lógica, que se cobran con la misma función
+    for table in ("bets_history", "shadow_bets", "model_proposals", "program_picks", "program_parlays", "logic_picks"):
         try:
             # v2.9.0: los picks y el parlay traen si se cobraron por el pago anticipado
-            extra = ", league, pa_paid" if table in ("program_picks", "program_parlays") else ""
+            extra = ", league, pa_paid" if table in ("program_picks", "program_parlays", "logic_picks") else ""
             try:
                 df = q(f"""SELECT id, match, match_date, market, result{extra} FROM {table}
                            WHERE result IN {RESOLVED} AND match_date >= NOW() - make_interval(days => :d)""", d=days)
@@ -917,8 +923,8 @@ def run_output_checks(engine=None, normalize=None, days: int = 3) -> list:
                            WHERE result IN {RESOLVED} AND match_date >= NOW() - make_interval(days => :d)""", d=days)
             rows += [{**r, "table": table} for r in df.to_dict("records")]
         except Exception as e:
-            if table in ("program_picks", "program_parlays") and "does not exist" in str(e):
-                continue                  # nacen con el primer pick (21-oct-26) y el primer parlay (3-nov-26)
+            if table in ("program_picks", "program_parlays", "logic_picks") and "does not exist" in str(e):
+                continue                  # nacen con el primer pick (21-oct-26), parlay (3-nov-26) y por lógica (8-dic-26)
             problems.append(f"Liquidación: no se pudo leer {table} ({type(e).__name__})")
     bad = settlement_mismatches(rows, matches, normalize)
     if bad:
@@ -961,7 +967,8 @@ def run_output_checks(engine=None, normalize=None, days: int = 3) -> list:
     # los picks también pasan a 'stale' a los 10 días (29-oct-26), y las piernas del parlay (3-nov-26)
     for table, stuck, what, extra in (
             ("program_picks", "picks del programa atorados", "los picks", " AND market IS NOT NULL"),
-            ("program_parlays", "piernas del parlay atoradas", "las piernas del parlay", "")):
+            ("program_parlays", "piernas del parlay atoradas", "las piernas del parlay", ""),
+            ("logic_picks", "picks por lógica atorados", "los picks por lógica", "")):
         try:
             n = int(q(f"""SELECT COUNT(*) AS n FROM {table} WHERE result IS NULL{extra}
                           AND match_date < NOW() - INTERVAL '11 days'""").iloc[0]["n"] or 0)
@@ -1187,11 +1194,12 @@ def run_output_checks(engine=None, normalize=None, days: int = 3) -> list:
         # los reconstruidos (backfill_picks) se guardan después del partido a propósito
         rows14 = q(played.format(t="program_picks", extra="AND source IS DISTINCT FROM 'reconstruido'"),
                    d=days).to_dict("records")
-        try:
-            rows14 += q(played.format(t="program_parlays", extra=""), d=days).to_dict("records")
-        except Exception as e:
-            if "does not exist" not in str(e):
-                raise
+        for t in ("program_parlays", "logic_picks"):         # logic_picks: v2.23.0
+            try:
+                rows14 += q(played.format(t=t, extra=""), d=days).to_dict("records")
+            except Exception as e:
+                if "does not exist" not in str(e):
+                    raise
         late = repicked_after_start(rows14, kicks.to_dict("records"), normalize, finals)
         seen.append(f"picks rehechos ya empezado el partido ({len(late)})")
         if late:
@@ -1384,6 +1392,25 @@ def run_output_checks(engine=None, normalize=None, days: int = 3) -> list:
     except Exception as e:
         if "does not exist" not in str(e):
             problems.append(f"Partidos repetidos entre parlays: no se pudo revisar ({type(e).__name__})")
+
+    # 26) cada partido con pick del programa tiene su pick por lógica (v2.23.0, 8-dic-26): los dos salen del
+    #     mismo análisis en el morning y el evening; si falta, el paso "Picks por lógica" falló
+    try:
+        rows26 = q("""SELECT p.match, p.match_date, (l.id IS NOT NULL) AS has_logic
+                      FROM program_picks p LEFT JOIN logic_picks l ON l.match = p.match AND l.match_date = p.match_date
+                      WHERE p.market IS NOT NULL AND p.match_date BETWEEN NOW() + INTERVAL '5 minutes'
+                                                                    AND NOW() + INTERVAL '48 hours'
+                        AND EXISTS (SELECT 1 FROM logic_picks WHERE picked_at IS NOT NULL)""").to_dict("records")
+        # EXISTS: el evening del día de la instalación cobra (y crea la tabla) antes de su primer pick por
+        # lógica; sin ninguno guardado todavía no falta nada (la lección de h2h_watch, 8-dic-26)
+        miss = missing_logic(rows26)
+        seen.append(f"picks por lógica ({len(rows26) - len(miss)} de {len(rows26)})")
+        if miss:
+            problems.append(f"Picks por lógica: {len(miss)} partidos con pick del programa no tienen el suyo "
+                            f"({'; '.join(miss[:3])})")
+    except Exception as e:
+        if "does not exist" not in str(e):        # logic_picks nace con el primer morning de v2.23.0
+            problems.append(f"Picks por lógica: no se pudo revisar ({type(e).__name__})")
 
     for p in problems:
         log.error(f"❌ Chequeo de salidas — {p}")
