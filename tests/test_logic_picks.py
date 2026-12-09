@@ -323,8 +323,9 @@ def test_the_tab_reads_the_table_again_only_when_it_changed(monkeypatch):
             return pd.DataFrame([dict(zip(("n", "p", "r"), ver["v"]))])
         if "reason FROM logic_picks" in s:
             return pd.DataFrame([_db_row(1)])
-        if "GROUP BY family" in s:
-            return pd.DataFrame(columns=["family"])
+        if "FROM logic_picks GROUP BY 1, 2" in s:
+            assert params == {"cross": list(L.CROSS_LEAGUES), "old": "2026-12-10"}     # los de antes, en la misma
+            return pd.DataFrame(columns=["family", "old"])
         if "WHERE id = :i" in s:
             assert params == {"i": 7}
             return pd.DataFrame([{"reason": "Porque sí.", "facts": json.dumps({"home": "Borussia Dortmund"})}])
@@ -356,6 +357,7 @@ def _node(code: str):
     js = (Path(__file__).parent.parent / "dashboard" / "ui_es5.js").read_text(encoding="utf-8")
     fns = []
     for n in ("esc", "p100", "signed", "stakeTxt", "money", "gkPct", "gkUs", "gkResult", "gkVenue", "gkProp",
+              "gkEurope", "gkTimes", "gkLeagueLine",
               "logicDetailHtml"):
         m = re.search(r"^function " + n + r"\(.*\}[ \t]*\n", js, re.M) or re.search(r"^function " + n + r"\(.*?^}\n", js, re.S | re.M)
         assert m, n
@@ -399,3 +401,155 @@ def test_the_old_date_of_a_rescheduled_match_is_voided_here_too(monkeypatch):
     assert out["logic_picks"] == 0                                               # _Conn devuelve rowcount 0
     voids = [p for s, p in eng.log if s.startswith("UPDATE logic_picks SET result = 'stale'")]
     assert [p["match_date"] for p in voids] == [old.to_pydatetime()]            # solo el horario que no se jugó
+
+
+
+# ─── la Champions: su liga y su Champions, aparte (9-dic-26) ─────────────────
+# El dueño: "¿también en los partidos de Champions se revisa cómo andan esos equipos en liga y en Champions?";
+# eligió 1: cada uno contra su propia liga, ajustado con cómo les va en Europa a los de esa liga, y lo que lleva
+# en la Champions esta temporada aparte.
+
+UCL = "soccer_uefa_champs_league"
+UCL_GOALS = (2.05, 1.63)
+EPL = {"league": "soccer_epl", "lg": (1.60, 1.30)}
+LIGA = {"league": "soccer_spain_la_liga", "lg": (1.45, 1.15)}
+NOR = {"league": "soccer_norway_eliteserien", "lg": (1.70, 1.30)}
+
+
+def _v(n, gf, ga, w=5, d=3, l=2):
+    return {"n": n, "gf": gf, "ga": ga, "w": w, "d": d, "l": l, "scored": 8, "conceded": 7, "over25": 6, "btts": 5}
+
+
+def test_europe_form_counts_what_it_did_against_what_is_normal_in_each_match():
+    assert L.europe_form(None) == {"n": 0, "att": 1.0, "def": 1.0}
+    e = L.europe_form([{"league": UCL, "at_home": True, "n": 3, "gf": 9, "ga": 3, "w": 3, "d": 0, "l": 0},
+                       {"league": UCL, "at_home": False, "n": 2, "gf": 4, "ga": 2, "w": 1, "d": 1, "l": 0}])
+    assert (e["n"], e["w"], e["d"], e["l"], e["gf"], e["ga"]) == (5, 4, 1, 0, 2.6, 1.0)
+    assert e["att"] > 1.2 and e["def"] < 0.9                    # mete mucho más y recibe menos que lo normal
+    assert L.europe_form([{"league": UCL, "at_home": True, "n": 5, "gf": 0, "ga": 19, "w": 0, "d": 0, "l": 5}])["att"] < 0.6
+
+
+def test_in_the_champions_its_league_is_compared_with_its_league_not_with_the_champions():
+    # Arsenal y Real Madrid como el promedio de su liga: antes, sus números de liga contra los 3.7 goles de la
+    # Champions daban un partido cerrado; ahora salen cerca de lo normal de la Champions
+    home = {**EPL, "venue": _v(10, 1.60, 1.30), "europe": L.europe_form(None)}
+    away = {**LIGA, "venue": _v(10, 1.15, 1.45), "europe": L.europe_form(None)}
+    new = sum(L.cross_lambdas(home, away, UCL_GOALS))
+    old = sum(L.data_lambdas(_v(10, 1.60, 1.30), _v(10, 1.15, 1.45), UCL_GOALS))
+    assert old < 3.0 and abs(new - sum(UCL_GOALS)) < 0.4 and new > old + 0.6
+
+
+def test_a_giant_of_an_easy_league_does_not_come_inflated():
+    # Bodø/Glimt arrasa en Noruega; contra un equipo como el promedio de la Premier ya no sale favorito
+    bodo = {**NOR, "venue": _v(10, 2.6, 0.9, w=8, d=1, l=1), "europe": L.europe_form(None)}
+    epl = {**EPL, "venue": _v(10, 1.60, 1.30), "europe": L.europe_form(None)}
+    lh, la = L.cross_lambdas(epl, bodo, UCL_GOALS)
+    old_h, old_a = L.data_lambdas(_v(10, 1.60, 1.30), _v(10, 2.6, 0.9), UCL_GOALS)
+    assert la < old_a and lh > la                                # el de la Premier en casa espera más goles
+    assert L.league_strength(L.LEAGUE_EUROPE["soccer_norway_eliteserien"]) == "peor"
+    assert L.league_strength(L.LEAGUE_EUROPE["soccer_epl"]) == "mejor"
+
+
+def test_a_team_whose_league_we_do_not_follow_counts_its_europe():
+    # Slovan Bratislava: no seguimos la liga de Eslovaquia; perdió sus 5 de Champions metiendo 1
+    lost = L.europe_form([{"league": UCL, "at_home": True, "n": 2, "gf": 0, "ga": 5, "w": 0, "d": 0, "l": 2},
+                          {"league": UCL, "at_home": False, "n": 3, "gf": 1, "ga": 14, "w": 0, "d": 0, "l": 3}])
+    rival = {"league": None, "lg": None, "venue": None, "europe": L.europe_form(None)}
+    with_europe = L.cross_lambdas({"league": None, "lg": None, "venue": None, "europe": lost}, rival, UCL_GOALS)
+    blank = L.cross_lambdas({"league": None, "lg": None, "venue": None, "europe": L.europe_form(None)}, rival, UCL_GOALS)
+    assert with_europe[0] < blank[0] and with_europe[1] > blank[1]
+
+
+def _cross():
+    eu = L.europe_form([{"league": UCL, "at_home": True, "n": 3, "gf": 6, "ga": 2, "w": 3, "d": 0, "l": 0},
+                        {"league": UCL, "at_home": False, "n": 2, "gf": 4, "ga": 2, "w": 1, "d": 0, "l": 1}])
+    return {"dortmund": {"league": "soccer_germany_bundesliga", "lg": (1.75, 1.40), "home": _v(10, 2.4, 1.0, 7, 1, 2),
+                         "away": None, "europe": eu},
+            "augsburg": {"europe": L.europe_form([{"league": UCL, "at_home": False, "n": 3, "gf": 1, "ga": 9,
+                                                   "w": 0, "d": 0, "l": 3}])}}
+
+
+def test_a_champions_pick_shows_its_league_and_its_champions_apart():
+    leagues = {**LEAGUES, UCL: UCL_GOALS}
+    r = L.build_logic(_mvs(league=UCL), _up(), VENUE, leagues, None, [], ratio=0.97, names=lambda x: x.title(),
+                      cross=_cross())[0]
+    f = r["facts"]
+    assert f["venue"]["home"]["gf"] == 2.4                       # solo su liga, no los 10 revueltos de VENUE
+    eu = f["europe"]
+    assert eu["comp_name"] == "Champions League" and eu["home"]["league_name"] == "Bundesliga"
+    assert eu["away"]["league"] is None and eu["away"]["eur"]["n"] == 3
+    assert f["goals"]["base"] == list(UCL_GOALS)
+    assert "en casa en su liga" in r["reason"] and "en la Champions League esta temporada: ganó 4" in r["reason"]
+    assert "de FC Augsburg el programa no sigue su liga" in r["reason"]
+    assert "(lo normal en la Champions League:" in r["reason"]
+    # sin poder leer su liga (cross None) sale como antes, nunca sin pick
+    old = L.build_logic(_mvs(league=UCL), _up(), VENUE, leagues, None, [], ratio=0.97, names=lambda x: x.title())[0]
+    assert old["facts"]["europe"] is None and old["facts"]["venue"]["home"]["gf"] == 2.6
+
+
+def test_the_champions_reads_its_league_and_europe_only_when_there_is_champions(monkeypatch):
+    seen = []
+
+    def read_sql(sql, engine, params=None):
+        s = " ".join(str(sql).split())
+        seen.append((s, params))
+        if "GROUP BY team, league, at_home" in s and "LIKE ANY" in s:
+            assert params["cups"] == ["soccer_uefa_%", "soccer_fifa_%", "soccer_conmebol_%", "soccer_concacaf_%"]
+            assert params["n"] == 10 and params["min_n"] == 5 and params["teams"] == ["augsburg", "dortmund"]
+            return pd.DataFrame([{"team": "dortmund", "league": "soccer_germany_bundesliga", "at_home": True,
+                                  **_v(10, 2.4, 1.0)}])
+        if "league = ANY(:comps)" in s:
+            assert params["comps"] == list(L.CROSS_LEAGUES) and params["since"] == L.season_start()
+            return pd.DataFrame([{"team": "augsburg", "league": UCL, "at_home": False, "n": 3, "gf": 1, "ga": 9,
+                                  "w": 0, "d": 0, "l": 3}])
+        if "GROUP BY league" in s:
+            assert params["leagues"] == ["soccer_germany_bundesliga"]                 # solo la que falta
+            return pd.DataFrame([{"league": "soccer_germany_bundesliga", "n": 300, "h": 1.75, "a": 1.40}])
+        raise AssertionError(s)
+    monkeypatch.setattr(L.pd, "read_sql", read_sql)
+    assert L._cross_for(None, _mvs(), {}, None) is None and not seen              # sin Champions, nada
+    c = L._cross_for(None, _mvs(league=UCL), {UCL: UCL_GOALS}, None)
+    assert c["dortmund"]["lg"] == (1.75, 1.40) and c["dortmund"]["home"]["n"] == 10
+    assert c["augsburg"]["europe"]["n"] == 3 and "league" not in c["augsburg"]
+
+    def broken(sql, engine, params=None):
+        raise RuntimeError("se cayó")
+    monkeypatch.setattr(L.pd, "read_sql", broken)
+    assert L._cross_for(None, _mvs(league=UCL), {}, None) is None                  # entonces como antes
+
+
+def test_the_old_champions_picks_are_counted_apart():
+    from dashboard import logic_board as LB
+    row = {"family": "Goles", "n": 9, "won": 4, "lost": 5, "push": 0, "units": -1.0, "priced": 9, "n_c": 9,
+           "won_c": 4, "exp_c": 5.0, "exp_logic": 6.3, "total": 9}
+    fams = [{**row, "old": True}, {**row, "old": False, "n": 2, "won": 2, "lost": 0, "n_c": 2, "won_c": 2,
+                                   "exp_c": 1.2, "total": 2}]
+    b = LB.logic_board([], [], fams)
+    assert b["record"]["all"]["n"] == 2 and b["record"]["all"]["won"] == 2           # los de antes no cuentan
+    assert b["old"]["total"] == 9 and b["old"]["note"].startswith(
+        "Aparte: 9 de Champions hasta el 9 de diciembre salieron con la forma de antes")
+    assert b["old"]["note"].endswith(": 4 ganados y 5 perdidos.")
+    assert LB.logic_board([], [], [fams[1]])["old"]["note"] is None
+    one = LB.logic_board([], [], [{**row, "old": True, "won": 1, "lost": 1, "n": 2}])["old"]["note"]
+    assert one.endswith(": 1 ganado y 1 perdido.")                               # singular (v2.9.3)
+    assert LB.is_old(UCL, "2026-12-09T20:00Z") and not LB.is_old(UCL, "2026-12-10T20:00Z")
+    assert not LB.is_old(LEAGUE, "2026-12-09T20:00Z")
+    ucl = LB.pick_row({**_db_row(1), "league": UCL, "match_date": pd.Timestamp("2026-12-09T20:00Z")})
+    assert ucl["old"] and ucl["normal"] == "en la Champions League"
+    assert LB.pick_row(_db_row(1))["normal"] == "en su liga"
+
+
+def test_the_detail_of_a_champions_match_shows_its_league_and_its_champions():
+    leagues = {**LEAGUES, UCL: UCL_GOALS}
+    f = L.build_logic(_mvs(league=UCL), _up(), VENUE, leagues, None, [], ratio=0.97, names=lambda x: x.title(),
+                      cross=_cross())[0]["facts"]
+    got = _node("var d = " + json.dumps({"facts": f}) + ";\nconsole.log(JSON.stringify(["
+                "logicDetailHtml(d, {market: 'home_win'}).replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ')]));")
+    text = got[0]
+    assert "Borussia Dortmund en casa en su liga 10 7-1-2 2.4 1.0" in text
+    assert "Borussia Dortmund en la Champions League esta temporada 5 4-0-1 2.0 0.8" in text
+    assert "FC Augsburg en la Champions League esta temporada 3 0-0-3 0.3 3.0" in text
+    assert "lo normal en la Champions League 2.0-1.6" in text
+    assert "de cada 100: la lógica, lo normal en la Champions League y las casas" in text
+    assert "los de Bundesliga meten 13 de cada 100 más y reciben 14 de cada 100 menos" in text
+    assert "una liga que el programa no sigue: cuenta lo que lleva en Europa" in text

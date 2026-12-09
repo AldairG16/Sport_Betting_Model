@@ -899,3 +899,48 @@ La fecha vieja de un partido reprogramado se anula aquí también (`rescheduled.
 cuente dos veces.
 El chequeo diario revisa que cada partido con pick del programa tenga el suyo (26) y lo cobra con el cálculo
 independiente (1), como a los demás ([12](12-auditoria-y-chequeos.md)).
+
+**La Champions: su liga y su Champions, aparte (v2.23.1, 9-dic-26).** El dueño: "¿también en los partidos de
+Champions se revisa cómo andan esos equipos en liga y en Champions?"; eligió 1. Antes no: los últimos 10 en casa
+revolvían su liga (7 u 8) y la Champions (2 o 3) y se comparaban con lo normal de la Champions (3.7 goles por
+partido). En su liga meten y reciben menos, así que todo parecía cerrado (4 de los 9 picks del 9-dic eran "menos
+de goles"), y no sabía que Noruega u Holanda son más fáciles que la Premier (Bodø o empate 73 contra 60 de las
+casas). De Slovan, Shakhtar y LASK solo conocía sus 5 partidos de Champions.
+
+Ahora, en un partido de `CROSS_LEAGUES` (la Champions; la Europa y la Conference si se activan),
+`cross_lambdas`:
+- **Su liga:** la que más jugó en el año (5 partidos o más, sin copas), sus últimos 10 en casa (el local) o
+  fuera (el visitante) **solo en esa liga** (`_DOMESTIC_SQL`), contra lo normal de esa liga: cuánto mejor o peor
+  que el promedio de ahí.
+- **Cómo les va en Europa a los de su liga** (`LEAGUE_EUROPE`, lo que meten y reciben contra lo que dice su
+  liga): la Premier mete 1.29 y recibe 0.72; LaLiga 1.16 y 0.86; Noruega 0.99 y 1.12; Turquía 0.96 y 1.22; una
+  liga que no seguimos (`OTHER_LEAGUE`: Ucrania, Chequia, Austria…) 0.78 y 1.23.
+- **Lo que lleva en Europa esta temporada** (`_EUROPE_SQL`, desde el 1 de julio, `europe_form`): lo que metió y
+  recibió contra lo normal de cada partido, con 4 partidos normales de más.
+- Todo eso, con su peso (`EUROPE_W`: 0.27 y 0.11 su liga, 0.33 y 0.16 Europa), por lo normal de la Champions del
+  último año, y ajustado para que un partido típico dé lo normal (`EUROPE_NORM`). Es la mitad de los datos; la
+  otra mitad sigue siendo el modelo del programa.
+
+**Cómo se midió** (scripts del 9-dic, sin escribir en la base): 2,542 partidos de Champions, Europa y Conference
+de ESPN de 2021-22 a 2026-27 (el mismo scoreboard público que ya usa `espn_history`) con la historia de liga de
+`matches`. Ajustado (Poisson, encogido, el encogimiento elegido con 2024-25) con 2021-22 a 2024-25 y probado con
+288 partidos de Champions de 2025-26 y 2026-27 que no vio:
+
+| | Error en el ganador | Goles por partido (hubo 3.57) | "Menos de 3.5" (pasó en 52 de cada 100) |
+|---|---|---|---|
+| Promedio de la Champions | 1.026 | 3.45 | 55 |
+| La de antes (revuelta) | 1.013 | 3.10 | 63 |
+| La nueva | **0.938** | **3.58** | **52** |
+
+Mejor en las dos temporadas por separado (+0.12 ± 0.10 y +0.16 ± 0.16 por partido). Con los 45 que tienen goles
+del modelo guardados (desde el 21-oct), la lógica completa (mitad y mitad) no se distingue (−0.07 ± 0.08): son
+muy pocos. Con los 9 del 9-dic, los "menos de goles" bajaron de 4 a 3; los que quedan son porque el modelo del
+programa espera pocos goles en esos partidos (Arsenal–Real Madrid, 2.5).
+
+El porqué lo dice ("Arsenal en casa en su liga: …; Arsenal en la Champions League esta temporada: ganó 3,
+empató 2 y perdió 0 de 5 …; en Europa, a los de Premier League y LaLiga les va mejor de lo que dice su liga …
+(lo normal en la Champions League: 50)"). Si la lectura de su liga falla, el pick sale igual, como antes
+(nunca sin pick), y el chequeo 27 lo avisa. Lee unos KB más, y solo con partidos de Champions.
+
+**Los 9 de Champions del 9-dic** salieron con la forma de antes: se cobran, pero **se cuentan aparte**
+(`OLD_CROSS_UNTIL`) y no entran en "cómo le va contra las casas".

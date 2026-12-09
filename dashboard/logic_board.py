@@ -42,9 +42,22 @@ def _iso(t) -> str | None:
     return (t.tz_convert("UTC") if t.tzinfo else t.tz_localize("UTC")).isoformat()
 
 
+def is_old(league, match_date) -> bool:
+    """Los de Champions de antes del 10-dic salieron con su liga y la Champions revueltas: se cuentan aparte."""
+    from src.models.logic_picks import CROSS_LEAGUES, OLD_CROSS_UNTIL
+    t = pd.Timestamp(match_date) if match_date is not None else None
+    if t is None or pd.isna(t) or league not in CROSS_LEAGUES:
+        return False
+    t = t.tz_convert("UTC") if t.tzinfo else t.tz_localize("UTC")
+    return bool(t < pd.Timestamp(OLD_CROSS_UNTIL, tz="UTC"))
+
+
 def pick_row(r: dict) -> dict:
     """Un pick por lógica como lo muestra la pestaña."""
-    return {"id": int(r["id"]), "match": r.get("display") or r["match"], "match_date": _iso(r["match_date"]),
+    from src.models.logic_picks import CROSS_LEAGUES
+    cup = r.get("league") in CROSS_LEAGUES
+    return {"old": is_old(r.get("league"), r.get("match_date")),
+            "normal": f"en la {league_name(r['league'])}" if cup else "en su liga","id": int(r["id"]), "match": r.get("display") or r["match"], "match_date": _iso(r["match_date"]),
             "league": league_name(r["league"]) if r.get("league") else "", "market": r["market"],
             "label": r["label"], "family": r["family"], "icon": ICON.get(r.get("family"), "🧠"),
             "logic": _num(r.get("logic_prob")), "base": _num(r.get("base_prob")), "casas": _num(r.get("casas_prob")),
@@ -53,10 +66,18 @@ def pick_row(r: dict) -> dict:
 
 
 def record(fams: list) -> dict:
-    """Cómo le va, en total y por tipo de apuesta. fams: filas de _LOGIC_FAMILY_SQL (una por familia)."""
+    """Cómo le va, en total y por tipo de apuesta. fams: filas de _LOGIC_FAMILY_SQL (por familia y si es de la
+    forma de antes); las de la forma de antes no cuentan aquí (old_record)."""
     keys = ("n", "won", "lost", "push", "priced", "n_c", "won_c")
     out, total = [], {k: 0 for k in keys} | {"units": 0.0, "exp_c": 0.0, "exp_logic": 0.0}
+    merged = {}
     for f in fams:
+        if f.get("old") is True or _num(f.get("old")) == 1:
+            continue
+        m = merged.setdefault(f.get("family"), {"family": f.get("family")})
+        for k in keys + ("units", "exp_c", "exp_logic"):
+            m[k] = (m.get(k) or 0) + (_num(f.get(k)) or 0)
+    for f in merged.values():
         x = {k: int(_num(f.get(k)) or 0) for k in keys}
         x.update(units=_num(f.get("units")) or 0.0, exp_c=_num(f.get("exp_c")) or 0.0,
                  exp_logic=_num(f.get("exp_logic")) or 0.0)
@@ -76,6 +97,27 @@ def _derived(x: dict) -> dict:
             "per_100": round(100 * x["units"] / x["priced"], 1) if x["priced"] else None}
 
 
+def old_record(fams: list) -> dict:
+    """Los de Champions de la forma de antes, aparte: cuántos son y cómo les fue."""
+    rows = [f for f in fams if f.get("old") is True or _num(f.get("old")) == 1]
+    return {k: int(sum(_num(f.get(k)) or 0 for f in rows)) for k in ("total", "n", "won", "lost")}
+
+
+def old_note(old: dict, until: str) -> str | None:
+    """En palabras sencillas, para debajo del veredicto."""
+    if not old.get("total"):
+        return None
+    day = (pd.Timestamp(until) - pd.Timedelta(days=1))
+    months = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+              "noviembre", "diciembre")
+    words = (f"Aparte: {old['total']} de Champions hasta el {day.day} de {months[day.month - 1]} salieron con la forma "
+             f"de antes (su liga y la Champions revueltas) y no cuentan arriba")
+    if old.get("n"):
+        words += (f": {old['won']} {'ganado' if old['won'] == 1 else 'ganados'} y "
+                  f"{old['lost']} {'perdido' if old['lost'] == 1 else 'perdidos'}")
+    return words + "."
+
+
 def verdict(all_: dict) -> str:
     """En palabras sencillas: si la lógica le gana o no a las casas, cuando ya hay con qué decirlo."""
     n = all_.get("n_c", 0)
@@ -93,7 +135,9 @@ def verdict(all_: dict) -> str:
 def logic_board(upcoming: list, history: list, fams: list) -> dict:
     """upcoming: los picks por jugar (con su porqué); history: los ya cobrados de los últimos días; fams: el
     resumen por familia desde el primero."""
+    from src.models.logic_picks import OLD_CROSS_UNTIL
     rec = record(fams)
-    return {"upcoming": [pick_row(r) for r in sorted(upcoming, key=lambda r: (str(_iso(r["match_date"])), r["match"]))],
+    old = old_record(fams)
+    return {"old": {**old, "note": old_note(old, OLD_CROSS_UNTIL)},"upcoming": [pick_row(r) for r in sorted(upcoming, key=lambda r: (str(_iso(r["match_date"])), r["match"]))],
             "history": [pick_row(r) for r in sorted(history, key=lambda r: str(_iso(r["match_date"])), reverse=True)],
             "record": rec, "verdict": verdict(rec["all"])}

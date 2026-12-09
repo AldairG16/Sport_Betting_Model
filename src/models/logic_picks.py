@@ -22,6 +22,7 @@ Cómo piensa, mercado por mercado:
   - Córners y tarjetas: el modelo calibrado de props_fair (lo que saca y le sacan a cada uno, contra su liga)
     y el mismo toque de entre ellos (una rivalidad con muchas tarjetas sube las tarjetas).
   - Lo normal de su liga: el mismo cálculo con dos equipos promedio de esa liga.
+  - En la Champions (9-dic-26): la liga de cada uno y su Champions, aparte (ver CROSS_LEAGUES).
   - El más firme: de lo que sale FIRM_MIN de cada 100 o más (y no más de FIRM_MAX, que ya no paga nada), donde
     el partido más se sale de lo normal de su liga; si PlayDoit lo paga, a -500 o mejor. Si nada llega a
     FIRM_MIN, lo más probable.
@@ -61,6 +62,43 @@ DEFAULT_GOALS = (1.50, 1.20)  # sin promedio de su liga (copas): lo de una liga 
 FIRM_MIN, FIRM_MAX = 0.60, 0.85
 MIN_ODDS = 1.20               # -500: más corto paga muy poco (el mismo tope del 🎯)
 GOAL_LINES = (1.5, 2.5, 3.5)
+
+# ── La Champions: la liga de cada uno y su Champions, aparte (9-dic-26) ──
+# El dueño: "¿también en los partidos de Champions se revisa cómo andan esos equipos en liga y en Champions?";
+# eligió 1. Antes, los últimos 10 en casa revolvían su liga y la Champions y se comparaban con lo normal de la
+# Champions (3.7 goles por partido): en su liga meten y reciben menos, así que todo parecía cerrado (4 de los 9
+# picks del 9-dic eran "menos de goles") y no sabía que Noruega u Holanda son más fáciles que la Premier (Bodø,
+# PSV). Ahora cada uno se mide contra su propia liga (cuánto mejor o peor que lo normal ahí), eso se pasa a la
+# Champions con lo que les ha pasado en Europa a los equipos de esa liga (LEAGUE_EUROPE) y lo que llevan en
+# Europa esta temporada cuenta aparte. Ajustado (Poisson, encogido) con 1,700 partidos de Champions, Europa y
+# Conference de ESPN de 2021-22 a 2024-25 y probado con 288 de Champions de 2025-26 y 2026-27 que no vio: el
+# ganador atina mejor (error 1.013 → 0.938; la forma de antes no atinaba más que el promedio de la Champions) y
+# los goles también (esperaba 3.10 por partido y hubo 3.57; ahora 3.58; "menos de 3.5" lo daba en 63 de cada
+# 100 y pasó en 52; ahora 52). Mejor en las dos temporadas por separado (+0.12 ± 0.10 y +0.16 ± 0.16 por
+# partido). Con los 45 que tienen goles del modelo, la lógica completa (mitad y mitad) no se distingue (-0.07 ±
+# 0.08): son muy pocos.
+CROSS_LEAGUES = ("soccer_uefa_champs_league", "soccer_uefa_europa_league", "soccer_uefa_europa_conference_league")
+NOT_DOMESTIC = ("soccer_uefa_%", "soccer_fifa_%", "soccer_conmebol_%", "soccer_concacaf_%")
+EUROPE_W = (0.27, 0.112, 0.326, 0.161)   # cuánto pesa: ataque en su liga, defensa en su liga, y lo mismo en Europa
+# cómo les va en Europa a los de cada liga (mete, recibe) contra lo que dice su liga; 'otra': la que no seguimos
+LEAGUE_EUROPE = {
+    "soccer_epl": (1.290, 0.724), "soccer_spain_la_liga": (1.155, 0.859),
+    "soccer_germany_bundesliga": (1.128, 0.860), "soccer_italy_serie_a": (1.097, 0.767),
+    "soccer_france_ligue_one": (1.114, 0.906), "soccer_portugal_primeira_liga": (1.054, 0.983),
+    "soccer_netherlands_eredivisie": (1.098, 1.027), "soccer_belgium_first_div": (0.899, 0.992),
+    "soccer_turkey_super_league": (0.963, 1.222), "soccer_greece_super_league": (0.908, 1.037),
+    "soccer_norway_eliteserien": (0.994, 1.120), "soccer_spl": (0.872, 1.215),
+    "soccer_sweden_allsvenskan": (0.791, 1.264),
+}
+OTHER_LEAGUE = (0.781, 1.235)            # Ucrania, Chequia, Austria, Eslovaquia…: el programa no sigue su liga
+# lo normal de cada copa por lado en 2021-25: la vara de "lo que lleva en Europa"
+EUROPE_GOALS = {"soccer_uefa_champs_league": (1.727, 1.367), "soccer_uefa_europa_league": (1.656, 1.202),
+                "soccer_uefa_europa_conference_league": (1.613, 1.243)}
+EUROPE_NORM = (1.046, 1.044)             # el promedio de todo lo de arriba en la Champions: un partido típico = lo normal
+EUROPE_K, EUROPE_AVG = 4, 1.4            # lo de Europa con 4 partidos "normales" de más
+DOMESTIC_MIN = 5                         # su liga: la que más jugó en el año, con 5 partidos o más
+# los 9 de Champions del 9-dic salieron con la forma de antes (revuelta): se cuentan aparte
+OLD_CROSS_UNTIL = "2026-12-10"
 
 DDL = """
     CREATE TABLE IF NOT EXISTS logic_picks (
@@ -115,6 +153,60 @@ def data_lambdas(home_v: dict | None, away_v: dict | None, league: tuple) -> tup
     att_a = _shrunk(av.get("gf"), av.get("n"), la)      # lo que mete el visitante fuera
     def_a = _shrunk(av.get("ga"), av.get("n"), lh)      # lo que recibe el visitante fuera
     return att_h * def_a / lh, att_a * def_h / la
+
+
+def season_start(now=None) -> str:
+    """El 1 de julio de la temporada europea en curso."""
+    t = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz="UTC")
+    return f"{t.year if t.month >= 7 else t.year - 1}-07-01"
+
+
+def europe_form(rows: list | None) -> dict:
+    """Lo que lleva en Europa esta temporada. rows: [{league, at_home, n, gf, ga, w, d, l}] (goles SUMADOS).
+    att/def: lo que metió y recibió contra lo normal de cada partido que jugó, con EUROPE_K partidos normales de
+    más (sin partidos, 1 y 1)."""
+    rows = [r for r in (rows or []) if int(r.get("n") or 0) and r.get("league") in EUROPE_GOALS]
+    n = sum(int(r["n"]) for r in rows)
+    gf = sum(float(r["gf"] or 0) for r in rows)
+    ga = sum(float(r["ga"] or 0) for r in rows)
+    xf = sum(int(r["n"]) * EUROPE_GOALS[r["league"]][0 if r["at_home"] else 1] for r in rows)
+    xa = sum(int(r["n"]) * EUROPE_GOALS[r["league"]][1 if r["at_home"] else 0] for r in rows)
+    k = EUROPE_K * EUROPE_AVG
+    out = {"n": n, "att": round((gf + k) / (xf + k), 4), "def": round((ga + k) / (xa + k), 4)}
+    if n:
+        out.update(gf=round(gf / n, 2), ga=round(ga / n, 2),
+                   **{x: sum(int(r.get(x) or 0) for r in rows) for x in ("w", "d", "l")})
+    return out
+
+
+def _rel(v: dict | None, key: str, prior) -> float:
+    """Cuánto mejor o peor que lo normal de su liga (1 = como el promedio)."""
+    p = _num(prior)
+    if not p or p <= 0:
+        return 1.0
+    v = v or {}
+    return _shrunk(v.get(key), v.get("n"), p) / p
+
+
+def cross_lambdas(home: dict, away: dict, comp: tuple) -> tuple:
+    """Los goles de cada uno en la Champions (o en otra copa de CROSS_LEAGUES). home/away: {"league": su liga o
+    None, "lg": (goles del local, del visitante) de su liga o None, "venue": el local en casa / el visitante
+    fuera EN SU LIGA {n, gf, ga}, "europe": europe_form(...)}; comp: lo normal de la copa (local, visitante).
+    Un equipo de una liga que no seguimos (Slovan, Shakhtar) va como 'otra' con su Europa."""
+    def side(t):
+        lg = t.get("lg") if t.get("league") and _ok_pair(t.get("lg")) else None
+        f = LEAGUE_EUROPE.get(t.get("league"), OTHER_LEAGUE) if lg else OTHER_LEAGUE
+        return lg, f, t.get("venue"), t.get("europe") or europe_form(None)
+    hl, hf, hv, he = side(home)
+    al, af, av, ae = side(away)
+    w0, w1, w2, w3 = EUROPE_W
+    att_h = _rel(hv, "gf", hl[0]) if hl else 1.0         # el local en casa, contra los locales de su liga
+    def_h = _rel(hv, "ga", hl[1]) if hl else 1.0         # lo que recibe en casa, contra lo que meten ahí los visitantes
+    att_a = _rel(av, "gf", al[1]) if al else 1.0         # el visitante fuera, contra los visitantes de su liga
+    def_a = _rel(av, "ga", al[0]) if al else 1.0         # lo que recibe fuera, contra lo que meten ahí los locales
+    lh = (comp[0] * att_h ** w0 * def_a ** w1 * hf[0] * af[1] * he["att"] ** w2 * ae["def"] ** w3 / EUROPE_NORM[0])
+    la = (comp[1] * att_a ** w0 * def_h ** w1 * af[0] * hf[1] * ae["att"] ** w2 * he["def"] ** w3 / EUROPE_NORM[1])
+    return lh, la
 
 
 def h2h_weight(n) -> float:
@@ -306,36 +398,75 @@ def _venue_words(name: str, v: dict | None, where: str) -> str | None:
             f"({'su único partido' if n == 1 else f'sus últimos {n}'})")
 
 
+def league_strength(factor) -> str | None:
+    """'mejor' si a los de esa liga les va en Europa mejor de lo que dice su liga, 'peor' si peor, None si igual."""
+    if not factor:
+        return None
+    k = float(factor[0]) / float(factor[1])        # lo que meten entre lo que reciben
+    return "mejor" if k >= 1.2 else "peor" if k <= 0.95 else None
+
+
+def _europe_words(f: dict) -> list:
+    """Lo que lleva cada uno en la Champions esta temporada y cómo les va en Europa a los de su liga."""
+    eu = f.get("europe")
+    if not eu:
+        return []
+    out = []
+    for name, side in ((f["home"], "home"), (f["away"], "away")):
+        t = eu.get(side) or {}
+        e = t.get("eur") or {}
+        if e.get("n"):
+            out.append(f"{name} en la {eu['comp_name']} esta temporada: ganó {e['w']}, empató {e['d']} y perdió "
+                       f"{e['l']} de {e['n']} (mete {_g(e['gf'])} y recibe {_g(e['ga'])} por partido)")
+        if not t.get("league"):
+            out.append(f"de {name} el programa no sigue su liga: cuenta lo que lleva en Europa")
+    said = []
+    for word in ("mejor", "peor"):
+        names = list(dict.fromkeys((eu.get(s) or {}).get("league_name") for s in ("home", "away")
+                                   if (eu.get(s) or {}).get("league")
+                                   and league_strength(eu[s].get("factor")) == word))
+        if names:
+            said.append(f"a los de {' y '.join(names)} les va {word}")
+    if said:
+        out.append("en Europa, " + " y ".join(said) + " de lo que dice su liga")
+    return out
+
+
 def reason_text(pick: dict, f: dict) -> str:
     """El por qué del pick en palabras sencillas, con los datos que lo sostienen."""
     home, away, fam, mk = f["home"], f["away"], pick["family"], pick["market"]
     hv, av = (f.get("venue") or {}).get("home"), (f.get("venue") or {}).get("away")
     h2h = f.get("h2h") or {}
+    eu = f.get("europe")                       # la Champions (9-dic-26): su liga y su Champions, aparte
+    at_home, away_s = ("en casa en su liga", "de visitante en su liga") if eu else ("en casa", "de visitante")
+    normal = f"en la {eu['comp_name']}" if eu else "en su liga"
     parts = []
     tail = (f"{pick['label']}: {_p100(pick['logic'])} de cada 100 según la lógica "
-            f"(lo normal en su liga: {_p100(pick['base'])}).")
+            f"(lo normal {normal}: {_p100(pick['base'])}).")
     if fam in ("Goles", "Ambos anotan"):
         if mk.startswith("btts"):
             if hv and hv.get("n"):
-                parts.append(f"{home} anotó en {hv['scored']} de sus últimos {hv['n']} en casa y recibió gol en "
+                parts.append(f"{home} anotó en {hv['scored']} de sus últimos {hv['n']} {at_home} y recibió gol en "
                              f"{hv['conceded']}")
             if av and av.get("n"):
-                parts.append(f"{away} anotó en {av['scored']} de sus últimos {av['n']} de visitante y recibió gol "
+                parts.append(f"{away} anotó en {av['scored']} de sus últimos {av['n']} {away_s} y recibió gol "
                              f"en {av['conceded']}")
         else:
-            parts += [x for x in (_venue_words(home, hv, "en casa"), _venue_words(away, av, "de visitante")) if x]
+            parts += [x for x in (_venue_words(home, hv, at_home), _venue_words(away, av, away_s)) if x]
+        parts += _europe_words(f)
         g = f.get("goals") or {}
         if g.get("logic") and g.get("base"):
-            parts.append(f"simulando el partido salen {_g(sum(g['logic']))} goles; en su liga lo normal es "
+            parts.append(f"simulando el partido salen {_g(sum(g['logic']))} goles; {normal} lo normal es "
                          f"{_g(sum(g['base']))}")
         if h2h.get("n", 0) >= H2H_MIN:
             parts.append(f"entre ellos: {_g(h2h['goals'])} goles por partido en {h2h['n']} partidos "
                          f"(ambos anotaron en {h2h['btts']})")
     elif fam in ("Ganador", "Doble oportunidad"):
-        for name, v, where in ((home, hv, "en casa"), (away, av, "de visitante")):
+        for name, v, where in ((home, hv, at_home), (away, av, away_s)):
             if v and v.get("n"):
                 parts.append(f"{name} {where}: ganó {v['w']}, empató {v['d']} y perdió {v['l']} de sus últimos "
                              f"{v['n']}")
+        parts += _europe_words(f)
         g = f.get("goals") or {}
         if g.get("logic"):
             parts.append(f"con los goles de cada uno se esperan {_g(g['logic'][0])} de {home} y "
@@ -366,20 +497,41 @@ def _r(x, k=4):
 
 
 def evaluate_match(r: dict, u, names: tuple, venue: dict, league_goals: dict, props: dict | None,
-                   h2h: dict | None, ratio=None, keys: tuple | None = None) -> dict | None:
+                   h2h: dict | None, ratio=None, keys: tuple | None = None, cross: dict | None = None) -> dict | None:
     """El pick por lógica de un partido. r: fila de model_vs_sharp (el modelo crudo); u: upcoming_matches;
     names: (local, visitante) para mostrar; venue: {(equipo, de local): {...}}; league_goals: {liga: (local,
-    visitante)}; props: {prop: {"mu", "league_mu", "home", "away"}}; keys: (local, visitante) normalizados."""
+    visitante)}; props: {prop: {"mu", "league_mu", "home", "away"}}; keys: (local, visitante) normalizados;
+    cross: en la Champions, {equipo: {"league", "lg", "home", "away", "europe"}} de cross_index (None: como antes)."""
     from src.models.side_bias import program_probs
     probs = program_probs(r, None)                       # 3a: el modelo SIN la corrección contra el mercado
     model = [probs["home_win"], probs["draw"], probs["away_win"]]
     if None in model:
         return None
     h, a = keys or names
+    comp = r.get("league") if r.get("league") in CROSS_LEAGUES else None
     lg = league_goals.get(r.get("league")) if r.get("league") is not None else None
-    league = tuple(lg) if _ok_pair(lg) else DEFAULT_GOALS
-    hv, av = venue.get((h, True)), venue.get((a, False))
-    data = data_lambdas(hv, av, league)
+    league = tuple(lg) if _ok_pair(lg) else (EUROPE_GOALS[comp] if comp else DEFAULT_GOALS)
+    europe = None
+    if comp and cross is not None:
+        # la Champions (9-dic-26): cada uno contra su propia liga + cómo les va en Europa a los de esa liga +
+        # lo que lleva en Europa esta temporada; lo que se muestra "en casa" es solo de su liga
+        from dashboard.display import league_name
+        ht, at = cross.get(h) or {}, cross.get(a) or {}
+        home = {"league": ht.get("league"), "lg": ht.get("lg"), "venue": ht.get("home"), "europe": ht.get("europe")}
+        away = {"league": at.get("league"), "lg": at.get("lg"), "venue": at.get("away"), "europe": at.get("europe")}
+        hv, av = home["venue"], away["venue"]
+        data = cross_lambdas(home, away, league)
+
+        def _side(t):
+            known = t.get("league") and _ok_pair(t.get("lg"))
+            return {"league": t.get("league") if known else None,
+                    "league_name": league_name(t["league"]) if known else "una liga que el programa no sigue",
+                    "factor": list(LEAGUE_EUROPE.get(t["league"], OTHER_LEAGUE) if known else OTHER_LEAGUE),
+                    "eur": t.get("europe") or europe_form(None)}
+        europe = {"comp": comp, "comp_name": league_name(comp), "home": _side(home), "away": _side(away)}
+    else:
+        hv, av = venue.get((h, True)), venue.get((a, False))
+        data = data_lambdas(hv, av, league)
     model_lam = (r.get("lam_home"), r.get("lam_away"))
     # sin goles del modelo ni historia de los equipos, los de su liga: el pick sale igual (nunca se esconde)
     fallback = None if data or _ok_pair(model_lam) else league
@@ -410,7 +562,7 @@ def evaluate_match(r: dict, u, names: tuple, venue: dict, league_goals: dict, pr
                        "logic": [_r(lam[0], 2), _r(lam[1], 2)], "base": [_r(x, 2) for x in league],
                        "h2h_w": _r(lam[2], 3)},
              "model_1x2": [_r(x, 3) for x in model], "sim_1x2": [_r(sim[k], 3) for k in ("home_win", "draw", "away_win")],
-             "h2h": h2h, "props": pfacts,
+             "h2h": h2h, "props": pfacts, "europe": europe,
              # [mercado, texto, familia, lógica, normal, casas, momio americano, estimado]
              "markets": sorted(([k, *market_label(k, *names), _r(p, 3), _r(b, 3),
                                  _r((casas.get(k) or {}).get("casas"), 3),
@@ -424,7 +576,7 @@ def evaluate_match(r: dict, u, names: tuple, venue: dict, league_goals: dict, pr
 
 
 def build_logic(mvs: pd.DataFrame, upcoming: pd.DataFrame, venue: dict, league_goals: dict, props_for=None,
-                pairs: list | None = None, ratio=None, normalize=None, names=None) -> list:
+                pairs: list | None = None, ratio=None, normalize=None, names=None, cross: dict | None = None) -> list:
     """Función pura: el pick por lógica de cada partido de model_vs_sharp (su fila más reciente, sin el
     horario viejo de un reprogramado) con la última fila de upcoming_matches. props_for(home, away, league,
     kickoff) → {prop: {"mu", "league_mu", "home", "away"}}; pairs: pair_history.load_pairs(..., props=True)."""
@@ -446,7 +598,7 @@ def build_logic(mvs: pd.DataFrame, upcoming: pd.DataFrame, venue: dict, league_g
         props = props_for(h, a, r.get("league"), r["match_date"]) if props_for else None
         h2h = h2h_facts(pairs or [], h, a, r["match_date"])
         try:
-            got = evaluate_match(r, u, shown, venue, league_goals, props, h2h, ratio, (h, a))
+            got = evaluate_match(r, u, shown, venue, league_goals, props, h2h, ratio, (h, a), cross)
         except Exception as e:                  # un partido raro no tumba a los demás
             log.warning(f"⚠️  Por lógica: {r['match']} sin pick ({type(e).__name__}: {str(e)[:120]})")
             continue
@@ -504,6 +656,99 @@ _LEAGUE_SQL = """
       AND date >= CURRENT_DATE - CAST(:days AS int)
     GROUP BY league
 """
+
+
+# la Champions (9-dic-26): la liga de cada uno (la que más jugó en el año) y sus últimos VENUE_N en casa y fuera
+# en esa liga, sumados en la base; sin copas de selecciones ni de clubes. Solo con partidos de CROSS_LEAGUES.
+_DOMESTIC_SQL = """
+    WITH sides AS (
+        SELECT LOWER(home_team) AS team, league, TRUE AS at_home, date, home_goals AS gf, away_goals AS ga
+        FROM matches
+        WHERE LOWER(home_team) = ANY(:teams) AND home_goals IS NOT NULL AND away_goals IS NOT NULL
+          AND date >= CURRENT_DATE - CAST(:days AS int) AND NOT (league LIKE ANY(:cups))
+        UNION ALL
+        SELECT LOWER(away_team), league, FALSE, date, away_goals, home_goals
+        FROM matches
+        WHERE LOWER(away_team) = ANY(:teams) AND home_goals IS NOT NULL AND away_goals IS NOT NULL
+          AND date >= CURRENT_DATE - CAST(:days AS int) AND NOT (league LIKE ANY(:cups))
+    ), own AS (
+        SELECT team, league, ROW_NUMBER() OVER (PARTITION BY team ORDER BY COUNT(*) DESC, MAX(date) DESC) AS k
+        FROM sides WHERE date >= CURRENT_DATE - CAST(:ldays AS int)
+        GROUP BY team, league HAVING COUNT(*) >= :min_n
+    ), ranked AS (
+        SELECT s.*, ROW_NUMBER() OVER (PARTITION BY s.team, s.at_home ORDER BY s.date DESC) AS k
+        FROM sides s JOIN own o ON o.team = s.team AND o.league = s.league AND o.k = 1
+    )
+    SELECT team, league, at_home, COUNT(*) AS n, AVG(gf) AS gf, AVG(ga) AS ga,
+           SUM((gf > ga)::int) AS w, SUM((gf = ga)::int) AS d, SUM((gf < ga)::int) AS l,
+           SUM((gf > 0)::int) AS scored, SUM((ga > 0)::int) AS conceded,
+           SUM((gf + ga > 2)::int) AS over25, SUM((gf > 0 AND ga > 0)::int) AS btts
+    FROM ranked WHERE k <= :n
+    GROUP BY team, league, at_home
+"""
+# lo que lleva cada uno en Europa esta temporada (goles SUMADOS), de local y de visitante
+_EUROPE_SQL = """
+    SELECT team, league, at_home, COUNT(*) AS n, SUM(gf) AS gf, SUM(ga) AS ga,
+           SUM((gf > ga)::int) AS w, SUM((gf = ga)::int) AS d, SUM((gf < ga)::int) AS l
+    FROM (SELECT LOWER(home_team) AS team, league, TRUE AS at_home, home_goals AS gf, away_goals AS ga
+          FROM matches WHERE league = ANY(:comps) AND date >= CAST(:since AS date) AND home_goals IS NOT NULL
+            AND away_goals IS NOT NULL AND LOWER(home_team) = ANY(:teams)
+          UNION ALL
+          SELECT LOWER(away_team), league, FALSE, away_goals, home_goals
+          FROM matches WHERE league = ANY(:comps) AND date >= CAST(:since AS date) AND home_goals IS NOT NULL
+            AND away_goals IS NOT NULL AND LOWER(away_team) = ANY(:teams)) x
+    GROUP BY team, league, at_home
+"""
+
+
+def cross_index(dom: pd.DataFrame, eur: pd.DataFrame, league_goals: dict) -> dict:
+    """{equipo: {"league", "lg", "home", "away", "europe"}} de _DOMESTIC_SQL y _EUROPE_SQL. Sin su liga (no la
+    seguimos), league None; sin Europa, europe con 0 partidos."""
+    out = {}
+    v = venue_index(dom)
+    for r in (dom.to_dict("records") if not dom.empty else []):
+        t = out.setdefault(str(r["team"]), {})
+        t["league"] = str(r["league"])
+        t["lg"] = league_goals.get(str(r["league"]))
+        t["home" if bool(r["at_home"]) else "away"] = v.get((str(r["team"]), bool(r["at_home"])))
+    rows = {}
+    for r in (eur.to_dict("records") if not eur.empty else []):
+        rows.setdefault(str(r["team"]), []).append({**r, "at_home": bool(r["at_home"])})
+    for team in set(out) | set(rows):
+        out.setdefault(team, {})["europe"] = europe_form(rows.get(team))
+    return out
+
+
+def cross_teams(mvs: pd.DataFrame, normalize=None) -> list:
+    """Los equipos de los partidos de CROSS_LEAGUES, con los nombres de build_logic."""
+    from src.models.program_picks import match_key
+    out = set()
+    for r in (mvs.to_dict("records") if not mvs.empty else []):
+        if r.get("league") in CROSS_LEAGUES:
+            h, _, a = str(r["match"]).partition(" vs ")
+            out |= set(match_key(h, a, normalize).split(" vs ", 1))
+    return sorted(out)
+
+
+def _cross_for(engine, mvs: pd.DataFrame, lg: dict, normalize) -> dict | None:
+    """cross_index de los partidos de Champions (None sin ellos o si no se pudo leer: entonces como antes)."""
+    teams = cross_teams(mvs, normalize)
+    if not teams:
+        return None
+    try:
+        dom = pd.read_sql(text(_DOMESTIC_SQL), engine, params={
+            "teams": teams, "days": VENUE_DAYS, "ldays": LEAGUE_DAYS, "n": VENUE_N, "min_n": DOMESTIC_MIN,
+            "cups": list(NOT_DOMESTIC)})
+        eur = pd.read_sql(text(_EUROPE_SQL), engine, params={
+            "teams": teams, "comps": list(CROSS_LEAGUES), "since": season_start()})
+        need = sorted({str(x) for x in dom["league"]} - set(lg)) if not dom.empty else []
+        if need:
+            lg = {**lg, **league_index(pd.read_sql(text(_LEAGUE_SQL), engine,
+                                                   params={"leagues": need, "days": LEAGUE_DAYS}))}
+    except Exception as e:
+        log.warning(f"⚠️  Por lógica: la Champions sin separar su liga ({type(e).__name__}: {str(e)[:120]})")
+        return None
+    return cross_index(dom, eur, lg)
 
 
 def venue_index(df: pd.DataFrame) -> dict:
@@ -589,7 +834,8 @@ def snapshot_logic(hours: int = SNAPSHOT_HOURS, engine=None) -> int:
         props_for = _props_for(engine, teams, list(zip(mvs["league"], mvs["match_date"])))
         keys = {PP._row_key(r, normalize_team) for r in mvs.to_dict("records")}
         pairs = load_pairs(engine, [tuple(k.split(" vs ", 1)) for k in keys], props=True)
-        rows = build_logic(mvs, up, venue, lg, props_for, pairs, PP._ratio(engine), normalize_team)
+        cross = _cross_for(engine, mvs, lg, normalize_team)
+        rows = build_logic(mvs, up, venue, lg, props_for, pairs, PP._ratio(engine), normalize_team, cross=cross)
         now = pd.Timestamp.now(tz="UTC")
         early = PP.started_early(engine, normalize_team, now)
         frozen = [r for r in rows if PP._row_key(r, normalize_team) in early]

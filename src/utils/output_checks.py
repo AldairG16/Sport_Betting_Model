@@ -878,6 +878,12 @@ def missing_logic(rows: list) -> list:
     return [f"{r['match']} {str(r['match_date'])[:16]}" for r in rows if not _is_true(r.get("has_logic"))]
 
 
+def mixed_cross(rows: list) -> list:
+    """Los picks por lógica de Champions que salieron con su liga y la Champions revueltas (check 27). rows:
+    {match, match_date, separated}."""
+    return [f"{r['match']} {str(r['match_date'])[:16]}" for r in rows if not _is_true(r.get("separated"))]
+
+
 def run_output_checks(engine=None, normalize=None, days: int = 3) -> list:
     """Corre todo y avisa cada problema como ERROR. Devuelve los avisos."""
     import pandas as pd
@@ -1411,6 +1417,26 @@ def run_output_checks(engine=None, normalize=None, days: int = 3) -> list:
     except Exception as e:
         if "does not exist" not in str(e):        # logic_picks nace con el primer morning de v2.23.0
             problems.append(f"Picks por lógica: no se pudo revisar ({type(e).__name__})")
+
+    # 27) los picks por lógica de Champions salen con su liga y su Champions aparte (9-dic-26): si la lectura de
+    #     su liga falla, el pick sale igual pero revuelto, como antes (comparaba su liga contra los 3.7 goles de
+    #     la Champions y todo parecía cerrado). Solo lee un sí o no por partido, no el detalle
+    try:
+        from src.models.logic_picks import CROSS_LEAGUES, OLD_CROSS_UNTIL
+        rows27 = q("""SELECT match, match_date, jsonb_typeof(facts -> 'europe') = 'object' AS separated
+                      FROM logic_picks
+                      WHERE league = ANY(:cross) AND result IS NULL AND match_date >= CAST(:old AS timestamptz)
+                        AND match_date BETWEEN NOW() + INTERVAL '5 minutes' AND NOW() + INTERVAL '48 hours'""",
+                   cross=list(CROSS_LEAGUES), old=OLD_CROSS_UNTIL).to_dict("records")
+        mixed = mixed_cross(rows27)
+        if rows27:
+            seen.append(f"Champions con su liga aparte ({len(rows27) - len(mixed)} de {len(rows27)})")
+        if mixed:
+            problems.append(f"Picks por lógica de Champions: {len(mixed)} salieron con su liga y la Champions "
+                            f"revueltas, falló la lectura de su liga ({'; '.join(mixed[:3])})")
+    except Exception as e:
+        if "does not exist" not in str(e):
+            problems.append(f"Picks por lógica de Champions: no se pudo revisar ({type(e).__name__})")
 
     for p in problems:
         log.error(f"❌ Chequeo de salidas — {p}")

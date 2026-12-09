@@ -4,7 +4,7 @@
 
 Un `.exe` que corre en la PC del dueño y se abre en el navegador: **http://127.0.0.1:5050**. Es
 `dashboard/app.py` (Flask) con `dashboard/ui_es5.js`; lee la base (no escribe, salvo su consumo y el
-respaldo). Versión en `VERSION` (2.23.0 en diciembre de 2026).
+respaldo). Versión en `VERSION` (2.23.1 en diciembre de 2026).
 
 **Pestañas** (5 desde v2.23.0, 8-dic-26: se agregó Por lógica; 4 desde v2.20.0, 30-nov-26; antes eran 8). El dueño: "tenemos demasiadas pestañas, busca unirlas,
 compara cuáles se pueden unir y hazlo". Los nombres viejos (guardados en el navegador o en el enlace: `#dias`,
@@ -334,3 +334,9 @@ lógica" y eligió 1a, todos los mercados, 3a, 4a y 5a (la regla, en [08](08-pic
 - **Lectura:** `/api/board/logic` guarda su respuesta (`_LOGIC_CACHE`) y solo vuelve a leer la tabla cuando
   cambia su versión (cuántas filas y la última hora de pick y de cobro: una fila por consulta). Los picks cambian
   dos veces al día y se cobran en la noche.
+- **La Champions (v2.23.1, 9-dic-26):** el detalle muestra a cada uno "en casa en su liga" / "de visitante en su
+  liga" y, aparte, "en la Champions League esta temporada" (partidos, G-E-P, mete y recibe), con una línea de cómo
+  les va en Europa a los de su liga ("los de Premier League meten 29 de cada 100 más y reciben 28 de cada 100
+  menos"). Los 9 de Champions del 9-dic, con la forma de antes, salen "(forma de antes)" en lo cobrado y no
+  cuentan arriba: debajo del veredicto, "Aparte: 9 de Champions hasta el 9 de diciembre …". Van en la misma
+  consulta (`_LOGIC_FAMILY_SQL` agrupa también por `old`), sin otra lectura.
