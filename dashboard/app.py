@@ -1069,8 +1069,10 @@ _LOGIC_VERSION_SQL = "SELECT COUNT(*) AS n, MAX(picked_at) AS p, MAX(resolved_at
 _LOGIC_COLS = ("id, match, match_date, league, display, market, label, family, logic_prob, base_prob, casas_prob, "
                "playdoit_odds, result, profit, pa_paid")
 LOGIC_HISTORY_DAYS = 14
+# los 9 de Champions del 9-dic salieron con la forma de antes (su liga y la Champions revueltas): van aparte
+# en la misma consulta (old), sin otra lectura (logic_picks.OLD_CROSS_UNTIL, 9-dic-26)
 _LOGIC_FAMILY_SQL = """
-    SELECT family,
+    SELECT family, (league = ANY(:cross) AND match_date < CAST(:old AS timestamptz)) AS old,
            COUNT(*) FILTER (WHERE result IN ('win', 'half_win', 'loss', 'half_loss', 'push')) AS n,
            COUNT(*) FILTER (WHERE result IN ('win', 'half_win')) AS won,
            COUNT(*) FILTER (WHERE result IN ('loss', 'half_loss')) AS lost,
@@ -1080,8 +1082,9 @@ _LOGIC_FAMILY_SQL = """
            COUNT(*) FILTER (WHERE casas_prob IS NOT NULL AND result IN ('win', 'half_win', 'loss', 'half_loss')) AS n_c,
            COUNT(*) FILTER (WHERE casas_prob IS NOT NULL AND result IN ('win', 'half_win')) AS won_c,
            SUM(casas_prob) FILTER (WHERE casas_prob IS NOT NULL AND result IN ('win', 'half_win', 'loss', 'half_loss')) AS exp_c,
-           SUM(logic_prob) FILTER (WHERE casas_prob IS NOT NULL AND result IN ('win', 'half_win', 'loss', 'half_loss')) AS exp_logic
-    FROM logic_picks GROUP BY family
+           SUM(logic_prob) FILTER (WHERE casas_prob IS NOT NULL AND result IN ('win', 'half_win', 'loss', 'half_loss')) AS exp_logic,
+           COUNT(*) AS total
+    FROM logic_picks GROUP BY 1, 2
 """
 
 
@@ -1100,7 +1103,7 @@ def api_board_logic():
                 f"AND result IS NULL")
         hist = _q(f"SELECT {_LOGIC_COLS} FROM logic_picks WHERE result IS NOT NULL "
                   f"AND match_date > NOW() - make_interval(days => :d)", {"d": LOGIC_HISTORY_DAYS})
-        fams = _q(_LOGIC_FAMILY_SQL)
+        fams = _q(_LOGIC_FAMILY_SQL, {"cross": list(_lp.CROSS_LEAGUES), "old": _lp.OLD_CROSS_UNTIL})
         if g.get("partial"):
             return _no_data()
         _LOGIC_CACHE.update(ver=key, data=logic_board(up.to_dict("records"), hist.to_dict("records"),
