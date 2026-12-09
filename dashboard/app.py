@@ -945,7 +945,9 @@ def api_board_results():
     rows = _past_rows()
     if not rows:
         return _no_data("Sin partidos jugados desde septiembre")
-    return jsonify({"ok": True, "since": _since(), **_b.results_board(rows)})
+    logic, _ = _logic_input(rows, pd.Timestamp.now(tz="UTC"))
+    return jsonify({"ok": True, "since": _since(),
+                    **_b.results_board(rows, logic_rows=logic["rows"] if logic else None)})
 
 
 @app.route("/api/board/leagues")
@@ -957,7 +959,8 @@ def api_board_leagues():
     if not rows:
         return _no_data("Sin partidos jugados desde septiembre")
     now = pd.Timestamp.now(tz="UTC")
-    return jsonify({"ok": True, **_b.league_board(rows, now=now, upcoming=_today_upcoming(now))})
+    logic, _ = _logic_input(rows, now)
+    return jsonify({"ok": True, **_b.league_board(rows, now=now, upcoming=_today_upcoming(now), logic=logic)})
 
 
 def _today_upcoming(now) -> list:
@@ -989,10 +992,14 @@ def api_board_days():
     rows = _past_rows()
     if not rows:
         return _no_data("Sin partidos jugados desde septiembre")
+    from dashboard import logic_board as _lb
     now = pd.Timestamp.now(tz="UTC")
     board = _parlay_data(_pl.RULE)
-    return jsonify({"ok": True, **_b.days_board(rows, board["parlays"] if board else [], now=now,
-                                                upcoming=_today_upcoming(now))})
+    logic, picks = _logic_input(rows, now)
+    out = _b.days_board(rows, board["parlays"] if board else [], now=now, upcoming=_today_upcoming(now), logic=logic)
+    if logic:
+        out["groups"]["logic"]["casas"] = _lb.casas_series(picks)
+    return jsonify({"ok": True, **out})
 
 
 def _parlay_data(rule: str) -> dict | None:
@@ -1125,6 +1132,44 @@ def api_board_logic_one(pick_id: int):
     f = d.iloc[0]["facts"]
     return jsonify({"ok": True, "reason": d.iloc[0]["reason"],
                     "facts": _json.loads(f) if isinstance(f, str) else f})
+
+
+# En Resultados (v2.24.0, 9-dic-26): los picks por lógica con las mismas cuentas y gráficas que los del programa.
+# Resultados pide tres cosas a la vez (Por día, Por liga y por tipo): se leen una vez, sin el porqué ni los datos,
+# y solo se vuelven a leer cuando la tabla cambió; en el mismo minuto ni siquiera se pregunta (plan gratis de Neon).
+_LOGIC_ALL: dict = {"ver": None, "at": 0.0, "rows": None}
+LOGIC_ALL_TTL_S = 60
+_LOGIC_ALL_COLS = ("match, match_date, league, display, market, label, family, logic_prob, casas_prob, playdoit_odds, "
+                   "result, profit")
+
+
+def _logic_all() -> list | None:
+    """Los picks por lógica desde el primero; None si la tabla no existe todavía o no se pudo leer (entonces
+    Resultados sale sin el grupo «Por lógica», nunca a medias)."""
+    import time
+    from dashboard.logic_board import LOGIC_SINCE
+    fresh = request.args.get("fresh") == "1"
+    if not fresh and _LOGIC_ALL["rows"] is not None and time.time() - _LOGIC_ALL["at"] < LOGIC_ALL_TTL_S:
+        return _LOGIC_ALL["rows"]
+    ver = _q(_LOGIC_VERSION_SQL, optional=True)
+    if ver.empty:
+        return None
+    key = tuple(str(x) for x in ver.iloc[0].tolist())
+    if key != _LOGIC_ALL["ver"] or _LOGIC_ALL["rows"] is None:
+        df = _q(f"SELECT {_LOGIC_ALL_COLS} FROM logic_picks WHERE match_date >= CAST(:s AS date) - 1",
+                {"s": LOGIC_SINCE}, optional=True)
+        if df.empty and int(ver.iloc[0]["n"] or 0) > 0:
+            return None                      # la lectura falló: no se guarda vacío
+        _LOGIC_ALL.update(ver=key, rows=df.to_dict("records"))
+    _LOGIC_ALL["at"] = time.time()
+    return _LOGIC_ALL["rows"]
+
+
+def _logic_input(rows: list, now) -> tuple:
+    """(lo que piden board.days_board / league_board / results_board, los picks leídos), o (None, None)."""
+    from dashboard.logic_board import logic_rows
+    picks = _logic_all()
+    return (None, None) if picks is None else (logic_rows(rows, picks, now), picks)
 
 
 @app.route("/api/board/teams")
@@ -1495,7 +1540,7 @@ PAGE = """<!DOCTYPE html>
   <div class="small muted" id="gkrule" style="margin-bottom:8px"></div>
   <div class="day">Por jugar</div>
   <div id="gknext" class="muted">Cargando…</div>
-  <div class="day">Cómo le va contra las casas · desde el 8 dic</div>
+  <div class="day">Cómo le va contra las casas · desde el 9 dic · <a class="small" style="text-transform:none;cursor:pointer" onclick="openLogicResults()" title="Resultados con los picks por lógica: por día, por semana, por liga, por tipo de apuesta y sus gráficas">📊 Ver por día, por liga y con gráficas</a></div>
   <div class="small" id="gkverdict" style="margin:0 0 8px"></div>
   <div class="kpis" id="gkkpis"></div>
   <div class="tbl"><table><thead><tr><th>Tipo de apuesta</th><th title="Ganadas - perdidas">G-P</th><th>Acierto</th><th>Con momio de las casas</th><th>Apostando <span class="stk">50</span></th></tr></thead>
@@ -1510,8 +1555,10 @@ PAGE = """<!DOCTYPE html>
     <span class="pill" data-g="rule" title="Solo las apuestas recomendadas (🎯)">🎯 Recomendados</span>
     <span class="pill" data-g="picks" title="Todos los picks del programa desde el 22 oct">🤖 Todos los picks</span>
     <span class="pill" data-g="parlays" title="Los parlays con bono">🧩 Parlays</span>
+    <span class="pill" data-g="logic" title="Los picks por lógica: solo para medir si le ganan a las casas, no son para apostar">🧠 Por lógica</span>
     <span class="small muted" style="margin-left:auto">Apostando <span class="stk">50</span> a cada uno al momio de PlayDoit · cuentan los ya terminados; los "por confirmar" se cobran en la noche</span>
   </div>
+  <div class="small muted" id="rlogicnote" style="display:none;margin:0 0 8px"></div>
   <div class="trend" id="dtrend"></div>
   <div class="day">¿Y si hubiéramos apostado más? · lo mismo, con otra cantidad en cada uno</div>
   <div class="tbl"><table><thead id="xshead"></thead><tbody id="xsbody"></tbody></table></div>
@@ -1525,10 +1572,12 @@ PAGE = """<!DOCTYPE html>
   <div class="bar" id="dranges" style="margin-top:14px">
     <span class="pill" data-r="14">Últimos 14 días</span>
     <span class="pill" data-r="30">Últimos 30 días</span>
-    <span class="pill" data-r="all">Desde el 22 oct</span>
+    <span class="pill" data-r="all" id="drall">Desde el 22 oct</span>
   </div>
   <div class="cb wide"><h3>Lo que dejó cada día (barras) y lo acumulado (línea) · apostando <span class="stk">50</span> a cada uno · toca un día para verlo</h3><canvas id="cdays"></canvas></div>
   <div class="cb wide"><h3>Por semana, de lunes a domingo · apostando <span class="stk">50</span> a cada uno</h3><canvas id="cweeks"></canvas></div>
+  <div class="cb wide" id="rlogiconly" style="display:none"><h3>Ganados contra lo que esperaban las casas, sumando desde el primero · si la línea verde va arriba de la gris, la lógica les gana</h3>
+    <canvas id="clogic"></canvas><div class="small muted" id="clogicnote" style="margin-top:6px"></div></div>
   <details class="sec"><summary>Ver todos los días</summary>
     <div class="tbl"><table><thead><tr><th>Día</th><th title="Ganados - perdidos">G-P</th><th>Acierto</th><th>Ese día</th><th>Acumulado</th></tr></thead>
       <tbody id="dlist"></tbody></table></div>
@@ -1538,21 +1587,21 @@ PAGE = """<!DOCTYPE html>
     <div class="day">Por liga</div>
     <div class="bar" id="lperiods">
       <span class="pill on" data-p="today" title="Los partidos de hoy: los que ya terminaron y los que faltan">📅 Hoy</span>
-      <span class="pill" data-p="since" title="Todos los partidos ya cobrados desde el 22 oct">📊 Desde el 22 oct</span>
+      <span class="pill" data-p="since" id="lpsince" title="Todos los partidos ya cobrados desde el 22 oct">📊 Desde el 22 oct</span>
     </div>
     <div class="small muted" id="lnote" style="margin:0 0 10px"></div>
     <div class="kpis" id="lkpis"></div>
     <div class="tbl"><table><thead><tr id="lhead"></tr></thead>
       <tbody id="lbody"><tr><td colspan="6" class="muted">Cargando…</td></tr></tbody></table></div>
-    <div class="cb free"><h3>Ganancia por liga desde el 22 oct, apostando <span class="stk">50</span> a cada uno</h3><div class="chartbox" id="cleaguesbox"><canvas id="cleagues"></canvas></div></div>
+    <div class="cb free"><h3>Ganancia por liga desde el <span id="lgsince">22 oct</span>, apostando <span class="stk">50</span> a cada uno</h3><div class="chartbox" id="cleaguesbox"><canvas id="cleagues"></canvas></div></div>
 
-    <div class="day">Por tipo de apuesta, desde el 22 oct · solo lo ya cobrado</div>
+    <div class="day">Por tipo de apuesta, desde el <span id="rtsince">22 oct</span> · solo lo ya cobrado</div>
     <div class="kpis" id="rkpis"></div>
     <div class="tbl"><table><thead><tr><th>Tipo de apuesta</th><th title="Ganadas - perdidas">G-P</th><th>Acierto</th><th>Ganancia</th></tr></thead>
       <tbody id="rtypes"></tbody></table></div>
     <div class="grid2">
       <div class="tbl"><table><thead><tr><th colspan="4">✅ Mejores aciertos</th></tr></thead><tbody id="rbest"></tbody></table></div>
-      <div class="tbl"><table><thead><tr><th colspan="4">❌ Fallos en los que el programa estaba más seguro</th></tr></thead><tbody id="rworst"></tbody></table></div>
+      <div class="tbl"><table><thead><tr><th colspan="4" id="rworsth">❌ Fallos en los que el programa estaba más seguro</th></tr></thead><tbody id="rworst"></tbody></table></div>
     </div>
   </div>
   <div class="small muted" id="rparlaynote" style="display:none;margin:12px 0">Los parlays por tipo (de 3, de 6, de 9, del día, de un horario), su historial y los de otros mercados están en la pestaña Parlay.</div>

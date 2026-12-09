@@ -4,7 +4,7 @@
 
 Un `.exe` que corre en la PC del dueño y se abre en el navegador: **http://127.0.0.1:5050**. Es
 `dashboard/app.py` (Flask) con `dashboard/ui_es5.js`; lee la base (no escribe, salvo su consumo y el
-respaldo). Versión en `VERSION` (2.23.1 en diciembre de 2026).
+respaldo). Versión en `VERSION` (2.24.0 en diciembre de 2026).
 
 **Pestañas** (5 desde v2.23.0, 8-dic-26: se agregó Por lógica; 4 desde v2.20.0, 30-nov-26; antes eran 8). El dueño: "tenemos demasiadas pestañas, busca unirlas,
 compara cuáles se pueden unir y hazlo". Los nombres viejos (guardados en el navegador o en el enlace: `#dias`,
@@ -16,7 +16,7 @@ compara cuáles se pueden unir y hazlo". Los nombres viejos (guardados en el nav
 | Próximos | Cada partido de los próximos 3 días con su pick, el 🎯 o por qué no, de cada 100 (programa y Pinnacle), la alineación, la marca ⚠️ de las bajas que pesan (desde v2.17.0: le faltan los que meten un tercio de sus goles o le cambia la defensa) y el marcador en vivo |
 | Parlay | Los parlays por jugar y los ya cobrados; abajo, "Con otros mercados · solo para medir": cada parlay comparado con su gemelo de otros mercados (desde v2.16.0) |
 | Por lógica | Desde v2.23.0 (abajo): un pick por partido con los datos, la simulación y la lógica de un especialista, sin el mercado, con su porqué en palabras; al lado, lo normal de su liga, las casas y el momio de PlayDoit. Abrir un partido muestra cada apuesta y los datos de cada equipo. Abajo, cómo le va contra las casas y lo cobrado de 14 días. **Solo para medir**: no cambia el 🎯 ni llega a Telegram |
-| Resultados | Junta las que eran Por día, Ganadas y perdidas, Por liga y Gráficas, con un solo selector (🎯, todos los picks o parlays): la tendencia de 7 días; **"¿Y si hubiéramos apostado más?"**; un día a la vez con sus partidos; la gráfica de cada día y de cada semana; por liga (hoy o desde el 22-oct); por tipo de apuesta, mejores aciertos y fallos; y "Más gráficas" (se abre) |
+| Resultados | Junta las que eran Por día, Ganadas y perdidas, Por liga y Gráficas, con un solo selector (🎯, todos los picks, parlays o, desde v2.24.0, 🧠 por lógica): la tendencia de 7 días; **"¿Y si hubiéramos apostado más?"**; un día a la vez con sus partidos; la gráfica de cada día y de cada semana; por liga (hoy o desde el 22-oct); por tipo de apuesta, mejores aciertos y fallos; y "Más gráficas" (se abre) |
 | Partidos | Junta las que eran Anteriores y Equipos: los partidos jugados con el resultado de cada pick; al escribir 3 letras de un equipo salen sus botones y su historia se abre arriba de la lista. Desde v2.18.0, un pick de goles que ya se decidió con el partido en juego sale ✅/❌ desde ese momento, provisional (`live_scores.decided_result`); los nombres de equipo, como los lee el dueño ("Willem II", "Racing de Santander") |
 
 **Qué se unió y por qué (v2.20.0):**
@@ -340,3 +340,22 @@ lógica" y eligió 1a, todos los mercados, 3a, 4a y 5a (la regla, en [08](08-pic
   menos"). Los 9 de Champions del 9-dic, con la forma de antes, salen "(forma de antes)" en lo cobrado y no
   cuentan arriba: debajo del veredicto, "Aparte: 9 de Champions hasta el 9 de diciembre …". Van en la misma
   consulta (`_LOGIC_FAMILY_SQL` agrupa también por `old`), sin otra lectura.
+- **En Resultados (v2.24.0, 9-dic-26).** El dueño: "necesito ver en el dashboard los resultados de los partidos
+  por lógica, necesito visibilidad con gráficas así como el otro". Resultados tiene un cuarto botón, **🧠 Por
+  lógica**, con todo lo que tienen los del programa (la tendencia de 7 días, "¿Y si hubiéramos apostado más?", un
+  día a la vez, la gráfica de cada día y de cada semana, por liga, por tipo de apuesta, mejores aciertos y fallos)
+  **desde el 9-dic** (`logic_board.LOGIC_SINCE`, su primer pick), y una gráfica más: **ganados contra lo que
+  esperaban las casas**, sumando desde el primero (y lo que esperaba la lógica, punteado; `logic_board.casas_series`,
+  los cobrados con momio de las casas, como el veredicto). En la pestaña Por lógica, "📊 Ver por día, por liga y
+  con gráficas" lleva ahí (`openLogicResults`).
+  - **Cómo:** `logic_board.logic_rows` le da a cada pick por lógica la forma de una fila de Partidos (la misma
+    fila de ese partido, ±1 día), así que `board.days_board`, `league_board` y `results_board` lo cuentan con las
+    mismas funciones que a los del programa: mismo marcador, mismo "por confirmar" cuando ya se conoce el final y
+    mismo "ya se decidió" en juego. Un pick sin fila (no está en `matches` ni empezó hace menos de 48 h) sale con
+    el nombre que guardó. Por tipo de apuesta, sin nombres de equipos ("El visitante o empate", `kind_label`).
+  - **Los 9 de Champions del 9-dic (forma de antes)** se ven su día con "· forma de antes, no cuenta" y su
+    ganancia entre paréntesis, y no entran en ninguna cuenta (`apart`).
+  - **Lectura:** Por día, Por liga y por tipo piden lo mismo a la vez: `_logic_all` lee `logic_picks` una vez
+    (sin el porqué ni `facts`), la guarda y solo la vuelve a leer cuando cambia su versión; en el mismo minuto ni
+    siquiera la pregunta (`LOGIC_ALL_TTL_S`). Si la lectura falla, Resultados sale sin el botón lleno (los demás
+    grupos completos) y no se guarda vacío.

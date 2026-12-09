@@ -304,7 +304,8 @@ function openDetail(id, key, date){
 // ── Próximos ──
 var _up = [], _upDay = '', _upFam = '', _alerts = {};
 // v2.1: el pick es la apuesta que se registra y se mide (la misma que se ve)
-var FAM_ICON = { 'Ganador': '🏆', 'Goles': '⚽', 'Ambos anotan': '🔁', 'Córners': '⛳', 'Tarjetas': '🟨' };
+var FAM_ICON = { 'Ganador': '🏆', 'Goles': '⚽', 'Ambos anotan': '🔁', 'Córners': '⛳', 'Tarjetas': '🟨',
+                 'Doble oportunidad': '🛡️' };      // la doble oportunidad: solo los picks por lógica (v2.24.0)
 function famIcon(f){ return FAM_ICON[f] || '🎯'; }
 function upRow(m, i){
   var pk = m.pick || {}, t = String(m.match).split(' vs ');
@@ -608,7 +609,7 @@ function renderResults(){
   for (i = 0; i < g.worst.length; i++) {
     var w = g.worst[i];
     h += '<tr><td class="nw">' + shortDate(w.date) + '</td><td>' + esc(w.match) + '<div class="small muted">' + esc(w.league) + '</div></td>' +
-         '<td>' + esc(w.type) + '</td><td class="nw">' + (w.model !== null && w.model !== undefined ? '🤖 ' + p100(w.model) : _units(w.profit || 0)) + '</td></tr>';
+         '<td>' + esc(w.type) + '</td><td class="nw">' + (w.model !== null && w.model !== undefined ? (_resGroup === 'logic' ? '🧠 ' : '🤖 ') + p100(w.model) : _units(w.profit || 0)) + '</td></tr>';
   }
   el('rworst').innerHTML = h || '<tr><td colspan="4" class="muted">Sin fallos todavía.</td></tr>';
 }
@@ -625,7 +626,13 @@ function loadResults(fresh){
 // 22 oct) con sus partidos; la tendencia de 7 días contra los 7 anteriores; lo
 // de cada día y cada semana en gráfica. 🎯, todos los picks o los parlays.
 var _dy = null, _dyGroup = _storeGet('dgroup', 'rule'), _dyDay = null, _dyRange = _storeGet('drange', '30');
-var DY_NAMES = { rule: 'recomendados (🎯)', picks: 'picks', parlays: 'parlays' };
+var DY_NAMES = { rule: 'recomendados (🎯)', picks: 'picks', parlays: 'parlays', logic: 'picks por lógica' };
+// desde cuándo cuenta lo elegido: los del programa desde el 22 oct (cuando se corrigió), los por lógica desde
+// su primer pick (v2.24.0)
+function sinceYmd(){ return _rsel === 'logic' ? ((_dy && _dy.groups.logic && _dy.groups.logic.since) || '2026-12-09') : '2026-10-22'; }
+function sinceTxt(){ return shortDate(sinceYmd()); }
+// los de la forma de antes (por lógica, Champions del 9 dic): se ven y no cuentan
+var APART_TAG = ' <span class="small muted" title="Champions del 9 dic: salió con su liga y la Champions revueltas (la forma de antes), por eso no cuenta">· forma de antes, no cuenta</span>';
 function _ymdDate(ymd){ var p = String(ymd).split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2], 12)); }
 function dayName(ymd){
   if (ymd === mxday()) return 'Hoy';
@@ -638,6 +645,10 @@ function fullDay(ymd){ var d = _ymdDate(ymd); return DIAS[d.getUTCDay()] + ' ' +
 function findDay(days, ymd){ for (var i = 0; i < days.length; i++) if (days[i].date === ymd) return days[i]; return null; }
 function pickDay(ymd){ if (!ymd) return; _dyDay = ymd; renderDays(); }
 function dayRes(i){
+  if (i.apart) return dayRes1(i) + APART_TAG;
+  return dayRes1(i);
+}
+function dayRes1(i){
   if (i.status === 'live') return '<span style="color:var(--yellow)">● ' + (i.family === 'Parlay' ? 'en juego' : 'en vivo' + (i.clock ? ' ' + esc(i.clock) : '')) + '</span>';
   if (i.status === 'waiting') return '⏳ <span class="muted">esperando el resultado</span>';
   if (i.status === 'postponed') return '⏸ <span class="muted">se pospuso</span>';
@@ -649,6 +660,7 @@ function dayRes(i){
 }
 function dayMoney(i){
   if (i.status !== 'done') return '';
+  if (i.apart) return i.profit === null || i.profit === undefined ? '' : '<span class="muted" title="No cuenta: salió con la forma de antes">(' + money(i.profit) + ')</span>';
   return i.profit === null || i.profit === undefined ? '<span class="muted" title="Sin momio de PlayDoit">—</span>' : _units(i.profit);
 }
 function trendText(t){
@@ -686,8 +698,8 @@ function renderDays(){
   for (i = 0; i < list.length; i++)
     h += '<span class="pill' + (list[i] === _dyDay ? ' on' : '') + '" onclick="pickDay(\'' + list[i] + '\')">' +
          (i < 2 ? dayName(list[i]) : shortDay(list[i])) + '</span>';
-  h += '<input type="date" id="dpick" min="' + esc(_dy.since) + '" max="' + today + '" value="' + esc(_dyDay) +
-       '" onchange="pickDay(this.value)" title="Elige cualquier día desde el 22 oct">';
+  h += '<input type="date" id="dpick" min="' + esc(g.since || _dy.since) + '" max="' + today + '" value="' + esc(_dyDay) +
+       '" onchange="pickDay(this.value)" title="Elige cualquier día desde el ' + sinceTxt() + '">';
   el('dchips').innerHTML = h;
   // el día elegido
   var x = findDay(days, _dyDay), isP = _dyGroup === 'parlays';
@@ -702,7 +714,7 @@ function renderDays(){
     el('dkpis').innerHTML = kpi(x.won, '✅ Ganados', 'pos') + kpi(x.lost, '❌ Perdidos', 'neg') +
       (x.push ? kpi(x.push, '↔️ Devueltos') : '') + kpi(p100(x.hit), '% de acierto') +
       kpi(money(x.units), 'Ese día, apostando ' + stakeTxt() + ' a cada uno', x.n ? cls : '') +
-      kpi(money(x.cum), 'Acumulado desde el 22 oct hasta ese día', ccls) +
+      kpi(money(x.cum), 'Acumulado desde el ' + sinceTxt() + ' hasta ese día', ccls) +
       (x.pending ? kpi(x.pending, '⏳ Faltan (en juego o por empezar)') : '') +
       (x.provisional ? kpi(x.provisional, 'Por confirmar (se cobran en la noche)') : '');
     h = '';
@@ -728,12 +740,13 @@ function renderDays(){
   }
   chart('cdays', { type: 'bar', data: { labels: labels, datasets: [
       { label: 'Ese día', data: bars, backgroundColor: colors, yAxisID: 'd' },
-      { label: 'Acumulado desde el 22 oct', data: cum, type: 'line', borderColor: '#fbbf24', fill: false, yAxisID: 'd', pointRadius: 2 }] },
+      { label: 'Acumulado desde el ' + sinceTxt(), data: cum, type: 'line', borderColor: '#fbbf24', fill: false, yAxisID: 'd', pointRadius: 2 }] },
     options: { legend: { labels: { fontColor: '#94a3b8', boxWidth: 12 } },
       // después del clic: redibujar la gráfica dentro de su propio evento la dejaba en null (setHoverStyle)
       onClick: function(evt, els){ if (els && els.length) { var dd = shown[els[0]._index].date; setTimeout(function(){ pickDay(dd); }, 0); } },
       scales: { xAxes: [{ ticks: { maxTicksLimit: 16, fontColor: '#94a3b8' } }],
-                yAxes: [{ id: 'd', position: 'left', ticks: { fontColor: '#94a3b8', callback: function(v){ return signed(v); } } }] },
+                // desde el cero: con un solo día (los por lógica, v2.24.0) la escala iba de +30 a +32
+                yAxes: [{ id: 'd', position: 'left', ticks: { fontColor: '#94a3b8', beginAtZero: true, callback: function(v){ return signed(v); } } }] },
       tooltips: { callbacks: {
         title: function(it){ return fullDay(shown[it[0].index].date); },
         label: function(it, data){
@@ -750,9 +763,10 @@ function renderDays(){
   var wk = g.weeks.slice(g.weeks.length - wl.length);
   chart('cweeks', { type: 'bar', data: { labels: wl, datasets: [{ label: 'La semana', data: wv, backgroundColor: wc }] },
     options: { legend: { display: false },
-      scales: { xAxes: [{ ticks: { fontColor: '#94a3b8' } }], yAxes: [{ ticks: { fontColor: '#94a3b8', callback: function(v){ return signed(v); } } }] },
+      scales: { xAxes: [{ ticks: { fontColor: '#94a3b8' } }], yAxes: [{ ticks: { fontColor: '#94a3b8', beginAtZero: true, callback: function(v){ return signed(v); } } }] },
       tooltips: { callbacks: { label: function(it){ var w = wk[it.index];
         return signed(it.yLabel) + ' · ' + w.won + ' ganados y ' + w.lost + ' perdidos · acierto ' + p100(w.hit); } } } } });
+  if (_dyGroup === 'logic') renderLogicCasas(g.casas || []);
   // todos los días, del más nuevo
   h = '';
   for (i = days.length - 1; i >= 0; i--) {
@@ -780,7 +794,7 @@ function renderStakes(g, x){
   var t = g.trend, dd = maxDrop(g.days), h = '', i;
   var money1 = function(u, s){ return u === null || u === undefined ? '<span class="muted">—</span>' :
                                  '<span class="' + (u >= 0 ? 'pos' : 'neg') + '">' + signed(u * s) + '</span>'; };
-  el('xshead').innerHTML = '<tr><th>A cada uno</th><th>Desde el 22 oct</th><th>Últimos 7 días</th><th>' + esc(dayName(_dyDay)) + '</th>' +
+  el('xshead').innerHTML = '<tr><th>A cada uno</th><th>Desde el ' + sinceTxt() + '</th><th>Últimos 7 días</th><th>' + esc(dayName(_dyDay)) + '</th>' +
     '<th class="hide-sm">Mejor día</th><th class="hide-sm">Peor día</th>' +
     '<th title="Lo más que se llegó a ir perdiendo desde el punto más alto del acumulado">Peor bajada</th></tr>';
   for (i = 0; i < STAKES.length; i++) {
@@ -793,7 +807,7 @@ function renderStakes(g, x){
   }
   el('xsbody').innerHTML = h;
   var n = g.total.n, what = _dyGroup === 'parlays' ? 'parlays' : 'apuestas';
-  el('xsnote').innerHTML = n ? 'Desde el 22 oct se cobraron <b>' + n + '</b> ' + what + ': apostando ' + stakeTxt() + ' a cada uno se jugaron <b>' +
+  el('xsnote').innerHTML = n ? 'Desde el ' + sinceTxt() + ' se cobraron <b>' + n + '</b> ' + what + ': apostando ' + stakeTxt() + ' a cada uno se jugaron <b>' +
     stakeTxt(n * STAKE) + '</b> en total y quedan ' + _units(g.total.units) + '. "Peor bajada": lo que había que aguantar sin dejar de apostar, ' +
     'desde el mejor momento hasta el peor que vino después.' : '';
 }
@@ -899,7 +913,8 @@ function renderLeagues(){
   el('lnote').innerHTML = (today
     ? 'Los partidos de hoy, <b>' + esc(longDay(_lg.today)) + '</b>. Los que ya terminaron cuentan aunque se cobren en la noche ' +
       '(córners y tarjetas, en 1 o 2 días): salen "por confirmar".'
-    : 'Desde el 22 oct (cuando se corrigió el programa), solo partidos ya terminados y cobrados.') +
+    : (_lgGroup === 'logic' ? 'Desde el ' + sinceTxt() + ' (el primer pick por lógica)' : 'Desde el 22 oct (cuando se corrigió el programa)') +
+      ', solo partidos ya terminados y cobrados.') +
     ' La ganancia es apostando ' + stakeTxt() + ' a cada pick al momio de PlayDoit. Toca una liga para ver sus partidos; toca un título para ordenar.';
   el('lkpis').innerHTML = kpi(t.n, today ? (t.n === 1 ? 'Partido hoy' : 'Partidos hoy') : (t.n === 1 ? 'Partido terminado' : 'Partidos terminados')) +
     kpi(t.won, '✅ Ganados', 'pos') + kpi(t.lost, '❌ Perdidos', 'neg') +
@@ -941,15 +956,53 @@ function loadLeagues(fresh){
 
 // ── Resultados (v2.20.0): un solo selector para Por día, Por liga y por tipo de apuesta ──
 var _rsel = _storeGet('rsel', 'rule');
-if (['rule', 'picks', 'parlays'].indexOf(_rsel) < 0) _rsel = 'rule';
+if (['rule', 'picks', 'parlays', 'logic'].indexOf(_rsel) < 0) _rsel = 'rule';
 function applySel(){
   _dyGroup = _rsel;
   if (_rsel !== 'parlays') { _resGroup = _rsel; _lgGroup = _rsel; }
-  var pills = el('rsel').getElementsByTagName('span');
+  var pills = el('rsel').getElementsByTagName('span'), lg = _rsel === 'logic';
   for (var i = 0; i < pills.length; i++) if (pills[i].getAttribute('data-g'))
     pills[i].className = 'pill' + (pills[i].getAttribute('data-g') === _rsel ? ' on' : '');
   el('rpicksonly').style.display = _rsel === 'parlays' ? 'none' : '';
   el('rparlaynote').style.display = _rsel === 'parlays' ? '' : 'none';
+  // v2.24.0 (9-dic-26), el dueño: "necesito ver en el dashboard los resultados de los partidos por lógica,
+  // necesito visibilidad con gráficas así como el otro": lo mismo que los del programa, desde su primer pick
+  el('rlogicnote').style.display = lg ? '' : 'none';
+  el('rlogiconly').style.display = lg ? '' : 'none';
+  el('rlogicnote').innerHTML = '🧠 <b>Los picks por lógica</b> (un pick por partido solo con los datos y la lógica, sin el mercado): ' +
+    '<b>solo para medir si le ganan a las casas, no son para apostar</b> y no cambian el 🎯. Cuentan desde el ' + sinceTxt() +
+    ', apostando ' + stakeTxt() + ' a cada uno al momio aproximado de PlayDoit. Los 9 de Champions del 9 dic salieron con la forma de antes: se ven, pero no cuentan.';
+  el('drall').textContent = 'Desde el ' + sinceTxt();
+  el('lpsince').innerHTML = '📊 Desde el ' + sinceTxt();
+  el('lpsince').title = 'Todos los partidos ya cobrados desde el ' + sinceTxt();
+  el('lgsince').textContent = sinceTxt();
+  el('rtsince').textContent = sinceTxt();
+  el('rworsth').textContent = '❌ Fallos en los que ' + (lg ? 'la lógica estaba más segura' : 'el programa estaba más seguro');
+}
+// desde la pestaña Por lógica: Resultados con los picks por lógica
+function openLogicResults(){ _rsel = 'logic'; _storeSet('rsel', _rsel); applySel(); showTab('resultados'); renderDays(); renderResults(); renderLeagues(); }
+// cuántos ganó la lógica contra lo que esperaban las casas y ella misma, sumando desde el primero
+function renderLogicCasas(c){
+  var labels = [], won = [], casas = [], mine = [], i;
+  for (i = 0; i < c.length; i++) {
+    labels.push(shortDay(c[i].date) + ' ' + MESES[_ymdDate(c[i].date).getUTCMonth()]);
+    won.push(c[i].won); casas.push(c[i].exp_c); mine.push(c[i].exp_logic);
+  }
+  chart('clogic', { type: 'line', data: { labels: labels, datasets: [
+      { label: 'Ganó la lógica', data: won, borderColor: '#22c55e', backgroundColor: '#22c55e', fill: false, pointRadius: 3 },
+      { label: 'Lo que esperaban las casas', data: casas, borderColor: '#94a3b8', backgroundColor: '#94a3b8', fill: false, pointRadius: 2 },
+      { label: 'Lo que esperaba la lógica', data: mine, borderColor: '#a78bfa', backgroundColor: '#a78bfa', borderDash: [6, 4], fill: false, pointRadius: 0 }] },
+    options: { legend: { labels: { fontColor: '#94a3b8', boxWidth: 12 } },
+      scales: { xAxes: [{ ticks: { maxTicksLimit: 16, fontColor: '#94a3b8' } }], yAxes: [{ ticks: { fontColor: '#94a3b8', beginAtZero: true } }] },
+      tooltips: { mode: 'index', intersect: false, callbacks: {
+        title: function(it){ return fullDay(c[it[0].index].date) + ' · ' + c[it[0].index].n + ' cobrados hasta ese día'; },
+        label: function(it, data){ return data.datasets[it.datasetIndex].label + ': ' + (it.datasetIndex ? Number(it.yLabel).toFixed(1) : it.yLabel); } } } } });
+  var last = c.length ? c[c.length - 1] : null;
+  el('clogicnote').innerHTML = last ? 'Van <b>' + last.n + '</b> cobrados con momio de las casas: la lógica ganó <b>' + last.won + '</b>, las casas esperaban ' +
+    last.exp_c.toFixed(1) + ' y la lógica ' + last.exp_logic.toFixed(1) + '. ' + (last.won > last.exp_c ? 'Por ahora va arriba de las casas.' :
+    last.won < last.exp_c ? 'Por ahora va abajo de las casas.' : 'Por ahora va igual que las casas.') +
+    (last.n < 30 ? ' Con menos de 30 todavía no dice mucho.' : '') :
+    'Todavía no hay picks por lógica cobrados con momio de las casas: los primeros se cobran en la noche.';
 }
 (function(){
   var pills = el('rsel').getElementsByTagName('span');

@@ -126,8 +126,8 @@ def dash(monkeypatch):
 
     def fake_q(sql, params=None, optional=False):
         s = " ".join(str(sql).split())
-        if "FROM program_parlays" in s or "FROM program_picks" in s:
-            return pd.DataFrame()
+        if "FROM program_parlays" in s or "FROM program_picks" in s or "FROM logic_picks" in s:
+            return pd.DataFrame()             # sin la tabla de los por lógica: Resultados sale sin su grupo
         raise AssertionError(s[:90])
     monkeypatch.setattr(A, "_q", fake_q)
     return A
@@ -138,7 +138,7 @@ def test_the_days_endpoint_and_tab(dash):
     r = c.get("/api/board/days").get_json()
     assert r["ok"] and set(r["groups"]) == {"rule", "picks", "parlays"}
     for g in r["groups"].values():
-        assert set(g) == {"days", "trend", "weeks", "total"}
+        assert set(g) == {"days", "trend", "weeks", "total", "since"}
     html = c.get("/").get_data(as_text=True)
     # v2.20.0: dentro de Resultados, con el selector de arriba
     for el_id in ('data-tab="resultados"', 'id="tab-resultados"', 'id="rsel"', 'id="dtrend"', 'id="dchips"', 'id="dkpis"',
