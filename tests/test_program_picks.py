@@ -298,8 +298,10 @@ def test_picks_are_settled_with_the_shadow_bets(monkeypatch):
     monkeypatch.setattr(PP, "resolve_picks", lambda: called.append("picks"))
     import src.models.program_parlays as PL
     monkeypatch.setattr(PL, "resolve_parlays", lambda: called.append("parlays"))
+    import src.models.logic_picks as LP                     # v2.23.0: los picks por lógica, al final
+    monkeypatch.setattr(LP, "resolve_logic", lambda: called.append("logic"))
     O.step_shadow_results()
-    assert called == ["shadow", "proposals", "picks", "parlays"]
+    assert called == ["shadow", "proposals", "picks", "parlays", "logic"]
 
 
 # ─── el tablero ──────────────────────────────────────────────────────────────
@@ -385,7 +387,7 @@ def test_daily_check_skips_the_picks_table_until_it_exists(monkeypatch):
 
     def fake_read_sql(sql, con=None, params=None, **kw):
         s = " ".join(str(sql).split())
-        for t in ("program_picks", "program_parlays"):           # el parlay también nace después (3-nov-26)
+        for t in ("program_picks", "program_parlays", "logic_picks"):   # el parlay (3-nov-26) y por lógica (8-dic-26) también
             if f"FROM {t}" in s:
                 raise RuntimeError(f'relation "{t}" does not exist')
         if s.startswith("SELECT COUNT(*) FROM matches"):          # datos de entrada (23-oct-26): sanos

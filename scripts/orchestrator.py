@@ -576,6 +576,9 @@ def step_shadow_results():
     # ...y las piernas del parlay del día (3-nov-26)
     from src.models.program_parlays import resolve_parlays
     resolve_parlays()
+    # ...y los picks por lógica, solo para medir (v2.23.0, 8-dic-26)
+    from src.models.logic_picks import resolve_logic
+    resolve_logic()
 
 
 def step_mlb_predict():
@@ -701,6 +704,7 @@ def run_morning(logger: Logger, force_fetch: bool = False):
     run_step(logger, "ClubElo (fuerza de liga)", step_clubelo, skip_at="esencial")
     predict_ok = run_step(logger, "Predictions", step_predict)
     run_step(logger, "Picks del programa", step_program_picks)
+    run_step(logger, "Picks por lógica", step_logic_picks)          # v2.23.0: solo para medir
     # después de los picks (otras pruebas fijan qué va pegado al análisis): el closing de la media hora
     # siguiente ya rehace cada pick con este estado
     run_step(logger, "Grandes que vienen mal", step_big_names, skip_at="esencial")
@@ -801,6 +805,7 @@ def run_evening(logger: Logger):
     run_step(logger, "Historial ESPN (copas, Europa, amistosos)", step_espn_history, skip_at="ahorro")
     predict_ok = run_step(logger, "Predictions (mañana)", step_predict)
     run_step(logger, "Picks del programa", step_program_picks)
+    run_step(logger, "Picks por lógica", step_logic_picks)          # v2.23.0: solo para medir
     run_step(logger, "Grandes que vienen mal", step_big_names, skip_at="esencial")   # ya con los resultados del día
     # run_step(logger, "MLB Predictions (mañana)",  step_mlb_predict)  # desactivado — sin creditos MLB
 
@@ -866,6 +871,15 @@ def step_program_picks():
     snapshot_picks()
     from src.models.program_parlays import snapshot_parlays
     snapshot_parlays()
+
+
+def step_logic_picks():
+    """Picks por lógica (v2.23.0, 8-dic-26, el dueño eligió 1a, todos los mercados, 3a, 4a y 5a): un pick por
+    partido de los próximos 3 días con los datos, la simulación y la lógica de un especialista, sin el
+    mercado. Solo para ver y medir en el dashboard: no cambia el 🎯 ni llega a Telegram. Morning y evening,
+    después de los picks del programa (src/models/logic_picks.py)."""
+    from src.models.logic_picks import snapshot_logic
+    snapshot_logic()
 
 
 def step_output_checks():

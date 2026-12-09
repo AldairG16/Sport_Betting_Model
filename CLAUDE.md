@@ -14,6 +14,8 @@ Cada día:
    pago anticipado (si gana menos de 70 de cada 100, solo cuando su momio llega al mínimo, con 1% de margen), o que gana 70 o
    más en otras 12 ligas de Europa y Asia. El ⭐ marca a los más firmes: un grande de su liga que viene
    ganando. Los demás picks son solo para seguir el partido.
+   Aparte, la pestaña «Por lógica» da un pick por partido solo con los datos y la lógica de un especialista, sin
+   el mercado, para medir si le gana a las casas (no cambia el 🎯 ni llega a Telegram).
 3. Arma parlays, revisa las alineaciones antes de cada partido y fija el pick final.
 4. Avisa por Telegram (al dueño y a su canal «Dulopatia») y lo muestra en un dashboard en la PC del dueño.
 5. Cobra los resultados, mide contra el mercado y **aprende** de lo que junta (apuestas "sombra" y picks

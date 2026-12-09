@@ -118,7 +118,7 @@ def test_only_the_rule_that_voids_before_kickoff_is_undone():
     model_vs_sharp, skipped_at también lo pone side_bias.mark_skipped: solo se
     recupera lo marcado por esta regla (skip_reason, 11-nov-26)."""
     assert set(R.RESTORE_SQL) == {"program_picks", "program_parlays", "shadow_bets", "model_proposals",
-                                  "model_vs_sharp"}
+                                  "model_vs_sharp", "logic_picks"}                 # logic_picks: v2.23.0
     for t, sql in R.RESTORE_SQL.items():
         if t == "model_vs_sharp":
             assert "skip_reason = 'reprogramado' AND skipped_at < match_date" in sql

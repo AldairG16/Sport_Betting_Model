@@ -41,6 +41,7 @@ primera vez que las usa.
 |---|---|
 | `model_vs_sharp` | El análisis de cada partido: probabilidades del modelo y de Pinnacle, goles esperados, y si ya no vale (`skipped_at`, `skip_reason`) |
 | `program_picks` | El pick de cada partido (mercado, momio mínimo en PlayDoit, si es 🎯 y por qué no, el aviso de que un grande de nombre viene mal y la marca de las bajas que pesan, `lineup_mark`), su resultado y ganancia; el pick antes de la alineación y los cambios |
+| `logic_picks` | Por lógica (v2.23.0, 8-dic-26): un pick por partido con los datos y la lógica, sin el mercado, solo para medir. `logic_prob` (la lógica), `base_prob` (lo normal de su liga), `casas_prob` y `playdoit_odds` (para comparar), `reason` (el porqué en palabras), `facts` (JSONB: cada mercado y los datos de cada equipo), resultado y ganancia. Se guarda en morning y evening y se cobra con los picks ([08](08-picks-y-parlays.md)) |
 | `program_parlays` | Los parlays del día y de cada horario, con sus piernas, bono y resultado. `rule`: 'bono' (los que se recomiendan), 'medir' (el gemelo de otros mercados, solo para medir, desde el 25-nov-26) y 'seguro' (la regla vieja, hasta el 6-nov) |
 | `shadow_bets` | Candidatas sombra: lo que el modelo propondría en cada mercado, con cuota, cierre y resultado. De aquí aprende |
 | `model_proposals` | Lo que el modelo propuso y por qué no se apostó |

@@ -289,14 +289,17 @@ def test_daily_check_reports_every_problem_as_an_error(monkeypatch):
             return pd.DataFrame([{"t": now}])
         if "AS bets" in s:
             return pd.DataFrame([{"bets": 0, "shadow": 2, "props": 0}])
-        if "AS n FROM program_picks" in s or "AS n FROM program_parlays" in s:   # atorados: ninguno
-            return pd.DataFrame([{"n": 0}])
+        if "AS n FROM program_picks" in s or "AS n FROM program_parlays" in s or "AS n FROM logic_picks" in s:
+            return pd.DataFrame([{"n": 0}])                       # atorados: ninguno
+        if "LEFT JOIN logic_picks" in s:                          # por lógica (v2.23.0): todos con el suyo
+            return pd.DataFrame(columns=["match", "match_date", "has_logic"])
         if "FROM matches" in s:
             return pd.DataFrame([_m(d=str(now.date()))])
         if "FROM bets_history WHERE result IN" in s:
             return pd.DataFrame([{"id": 3, "match": "aa vs bb", "match_date": now, "market": "home_win",
                                   "result": "loss"}])
-        if any(f"FROM {t} WHERE" in s for t in ("shadow_bets", "model_proposals", "program_picks", "program_parlays")):
+        if any(f"FROM {t} WHERE" in s for t in ("shadow_bets", "model_proposals", "program_picks", "program_parlays",
+                                                  "logic_picks")):
             return pd.DataFrame(columns=["id", "match", "match_date", "market", "result"])
         if "FROM live_scores" in s:                 # marcadores del día (26-oct-26): ninguno
             return pd.DataFrame(columns=["home", "away", "kickoff", "home_goals", "away_goals", "status"])
@@ -338,6 +341,10 @@ def _healthy_db(now, star_picks=(), closings=(), stuck_picks=0, states=None, stu
             return pd.DataFrame([{"n": stuck_picks}])
         if "AS n FROM program_parlays" in s:
             return pd.DataFrame([{"n": stuck_legs}])
+        if "AS n FROM logic_picks" in s:                          # por lógica (v2.23.0): ninguno atorado
+            return pd.DataFrame([{"n": 0}])
+        if "LEFT JOIN logic_picks" in s:                          # y cada partido con el suyo
+            return pd.DataFrame([{"match": "aa vs bb", "match_date": now + pd.Timedelta(hours=5), "has_logic": True}])
         if s.startswith("SELECT value FROM model_state"):      # estado (créditos): states={clave: valor}
             v = (states or {}).get((params or {}).get("k"))
             return pd.DataFrame([{"value": v}] if v is not None else [], columns=["value"])

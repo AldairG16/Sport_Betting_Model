@@ -130,7 +130,7 @@ def test_a_match_voided_in_an_earlier_run_is_not_reported_as_new(monkeypatch, ca
 
 def test_the_evening_voids_phantoms_before_settling_and_a_failure_is_an_error(monkeypatch):
     from scripts import orchestrator as O
-    from src.models import save_bets, proposals, program_picks, program_parlays
+    from src.models import save_bets, proposals, program_picks, program_parlays, logic_picks
     from src.utils.log import RUN_ISSUES
     order = []
     monkeypatch.setattr(R, "void_rescheduled", lambda: order.append("void"))
@@ -138,8 +138,9 @@ def test_the_evening_voids_phantoms_before_settling_and_a_failure_is_an_error(mo
     monkeypatch.setattr(proposals, "resolve_proposals", lambda: order.append("proposals"))
     monkeypatch.setattr(program_picks, "resolve_picks", lambda: order.append("picks"))
     monkeypatch.setattr(program_parlays, "resolve_parlays", lambda: order.append("parlays"))
+    monkeypatch.setattr(logic_picks, "resolve_logic", lambda: order.append("logic"))
     O.step_shadow_results()
-    assert order == ["void", "shadow", "proposals", "picks", "parlays"]
+    assert order == ["void", "shadow", "proposals", "picks", "parlays", "logic"]
 
     def boom():
         raise RuntimeError("sin conexión")
@@ -147,7 +148,7 @@ def test_the_evening_voids_phantoms_before_settling_and_a_failure_is_an_error(mo
     order.clear()
     RUN_ISSUES.reset()
     O.step_shadow_results()
-    assert order == ["shadow", "proposals", "picks", "parlays"]        # la liquidación sigue
+    assert order == ["shadow", "proposals", "picks", "parlays", "logic"]        # la liquidación sigue
     assert any("Partidos reprogramados" in e for e in RUN_ISSUES.errors())
     RUN_ISSUES.reset()
 

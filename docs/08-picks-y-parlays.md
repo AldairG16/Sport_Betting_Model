@@ -70,6 +70,11 @@ pena solo si PlayDoit lo paga a -260 o mejor", "no llega a muy favorito para est
   tiene uno con los mismos partidos y la apuesta más segura de otro mercado. No se recomienda ni va a
   Telegram; se ve en la pestaña Parlay, comparado con su parlay con bono.
 
+**Por lógica, solo para medir** (`src/models/logic_picks.py`, tabla `logic_picks`, v2.23.0, 8-dic-26; abajo): un
+pick por partido sacado de los datos, una simulación del partido y la lógica de un especialista, **sin mirar el
+mercado**. Se ve en su pestaña del dashboard con las casas al lado para comparar. **No cambia el 🎯, no entra a los
+parlays y no llega a Telegram.**
+
 **PlayDoit** no está en ninguna API. Su precio se toma como el promedio de las casas europeas (con evidencia de
 que coincide: PlayDoit/promedio ≈ 1.01 en favoritos). El revisor de capturas (`playdoit_checker.py`) lee lo
 que el dueño mande por Telegram; nunca se raspa PlayDoit.
@@ -844,3 +849,53 @@ liquidar a la mejor de Europa inflaba el bankroll del sistema.
 
 Hasta el 22-sep-2026 el `.exe` en uso no se podía reconstruir desde el repo: `app.py`
 era una reescritura a medias, sin rutas.
+
+**Por lógica (v2.23.0, 8-dic-26).** El dueño: "necesito que agreguemos una nueva pestaña muy diferente a lo
+que ya tenemos, que se llame por lógica … si 2 equipos tienen muchos goles por ende meterán goles, si un equipo
+hace muchos tiros de esquina … si un equipo es muy defensivo pues no recibe goles … rivalidades, historial entre
+ellos, pero no nos vamos a basar tanto en el mercado". Eligió **1a** (solo para ver y medir, aparte del 🎯: no
+cambia cuántos hay), **todos los mercados**, **3a** (el mercado no pesa nada en el pick), **4a** (un pick por
+partido, el más firme) y **5a** (sin Telegram).
+
+Antes se midió si era viable (scripts del 8-dic con los cachés locales, sin la base): la lógica de goles atina lo
+mismo que las casas y al momio promedio pierde 4 a 8 de cada 100 apostados; cuando se separa de las casas por 10 o
+más, pierde 8 a 14; el local fuerte contra un visitante débil, −2.4. Los córners siguen a los equipos pero exageran
+los extremos, y de tarjetas la señal es débil. Por eso es para medir y no para apostar.
+
+Cómo piensa (`logic_picks.evaluate_match`):
+- **Goles:** lo que mete y recibe el local en casa y el visitante fuera (sus últimos `VENUE_N` = 10, de
+  `matches`, sumados en la base), encogidos hacia el promedio de su liga (`SHRINK_N` = 5 partidos "de liga" de
+  más) y cruzados contra el rival: goles del local = lo que mete en casa × lo que recibe el visitante fuera ÷ lo
+  normal de los locales de la liga. Eso va **mitad y mitad** con los goles esperados del modelo del programa
+  (`model_vs_sharp.lam_home/lam_away`, sin la corrección contra el mercado: `program_probs(r, None)`).
+- **Entre ellos** (`pair_history`, con córners y tarjetas desde `load_pairs(..., props=True)`): con 3 partidos o
+  más mueve el total de goles, los córners y las tarjetas hacia lo de sus partidos, con más peso cuantos más
+  haya (`H2H_MAX_W × n / (n + 8)`) y nunca más de una cuarta parte. Así entra la rivalidad: dos equipos que se
+  llenan de tarjetas suben las tarjetas.
+- **La simulación:** con esos goles, todos los marcadores posibles (Dixon-Coles, el mismo rho de los picks):
+  más y menos de 1.5, 2.5 y 3.5 y ambos anotan. El ganador va mitad el modelo del programa y mitad la
+  simulación; la doble oportunidad sale de ahí.
+- **Córners y tarjetas:** el modelo calibrado de `props_fair` (lo que saca y le sacan a cada uno contra su
+  liga), en las líneas de siempre y en la de las casas si es .5.
+- **Lo normal de su liga:** el mismo cálculo con dos equipos promedio de esa liga (goles del último año de
+  `matches`, con 30 partidos o más; sin eso, 1.50 y 1.20).
+- **El más firme** (`firmest`): de lo que sale **60 de cada 100 o más** y no pasa de 85 (más ya no paga nada),
+  a -500 o mejor si PlayDoit lo paga, **donde el partido más se sale de lo normal de su liga**. Si nada llega
+  a 60, lo más probable. Siempre hay uno: sin goles del modelo ni historia de los equipos usa los de su liga.
+
+Cada pick guarda su porqué en palabras (`reason`: "Southampton en casa: ganó 9, empató 1 y perdió 0 de sus
+últimos 10 … Gana Southampton: 71 de cada 100 según la lógica (lo normal en su liga: 43)") y todo lo que vio
+(`facts`, JSONB: cada mercado con la lógica, lo normal, las casas y el momio, los goles de cada parte, cada
+equipo en su cancha, córners, tarjetas y entre ellos). Las casas (`casas_prob`: Pinnacle sin margen o su
+promedio) y el momio estimado de PlayDoit (`playdoit_odds`; la doble oportunidad, de los dos lados del promedio)
+se guardan al lado solo para comparar.
+
+Se guarda en el **morning y el evening** (paso "Picks por lógica", después de "Picks del programa"), no en el
+closing: con los datos de cada 30 min el pick sería el mismo y la base se leería 48 veces más. Lee unos 80 KB por
+corrida (el 8-dic, 14 partidos en 16 s). Un partido ya empezado (hora del sistema o de ESPN) no se toca. Se cobra
+con los picks en "Shadow results" (`resolve_logic`): la misma función que las apuestas, al momio estimado de
+PlayDoit y con su pago anticipado; sin momio cuenta el resultado y no el dinero; sin datos a los 10 días, `stale`.
+La fecha vieja de un partido reprogramado se anula aquí también (`rescheduled.WRITTEN`/`VOID_SQL`), para que no
+cuente dos veces.
+El chequeo diario revisa que cada partido con pick del programa tenga el suyo (26) y lo cobra con el cálculo
+independiente (1), como a los demás ([12](12-auditoria-y-chequeos.md)).

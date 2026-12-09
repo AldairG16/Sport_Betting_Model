@@ -125,6 +125,7 @@ function refreshAll(manual){
   if (cur === 'partidos') loadPast(true);
   else if (cur === 'resultados') { loadDays(true); loadResults(true); loadLeagues(true); if (manual && _chartsOpen) loadCharts(true); }
   else if (cur === 'parlay') loadParlay();
+  else if (cur === 'logica') loadLogic();
   refreshDone();
 }
 function refreshDone(){
@@ -144,7 +145,8 @@ function refreshDone(){
 // ── Pestañas ──
 // v2.20.0 (30-nov-26), el dueño: "tenemos demasiadas pestañas, busca unirlas": Resultados junta Por día,
 // Ganadas y perdidas, Por liga y Gráficas; Partidos junta Anteriores y Equipos
-var TABS = ['proximos', 'parlay', 'resultados', 'partidos'], _loaded = {};
+// v2.23.0 (8-dic-26): Por lógica, los picks con los datos y la lógica de un especialista, solo para medir
+var TABS = ['proximos', 'parlay', 'logica', 'resultados', 'partidos'], _loaded = {};
 var TAB_ALIAS = { dias: 'resultados', ligas: 'resultados', graficas: 'resultados', anteriores: 'partidos', equipos: 'partidos' };
 function tabName(n){ return TAB_ALIAS[n] || n; }
 function showTab(name){
@@ -158,6 +160,7 @@ function showTab(name){
   _loaded[name] = true;
   if (name === 'partidos') loadPast();
   else if (name === 'parlay') loadParlay();
+  else if (name === 'logica') loadLogic();
   else if (name === 'resultados') { loadDays(); loadResults(); loadLeagues(); }
 }
 (function(){
@@ -1125,6 +1128,137 @@ function loadParlay(){
     function(msg){ el('mrule').innerHTML = esc(msg); });
 }
 
+// ── Por lógica (v2.23.0, 8-dic-26) ──
+// El dueño: "una nueva pestaña … por lógica … le haremos más caso a los datos, nuestras funciones,
+// simulaciones y la lógica de un especialista". Eligió 1a, todos los mercados, 3a, 4a y 5a: un pick por
+// partido sin el mercado, solo para ver y medir; no cambia el 🎯 ni llega a Telegram.
+var _gk = null, _gkDet = {};
+function gkPct(v){ return v === null || v === undefined ? '—' : String(Math.round(v * 100)); }
+function gkUs(v){ return v === null || v === undefined ? '—' : (v > 0 ? '+' : '') + v; }
+function gkResult(r){
+  if (!r.result) return '<span class="muted">por jugar</span>';
+  var won = r.result === 'win' || r.result === 'half_win', lost = r.result === 'loss' || r.result === 'half_loss';
+  var h = won ? '✅ ganada' : lost ? '❌ perdida' : r.result === 'push' ? '↩️ devuelta' : '<span class="muted">sin datos</span>';
+  if ((won || lost) && r.profit !== null && r.profit !== undefined)
+    h += ' <span class="' + (r.profit >= 0 ? 'pos' : 'neg') + '">' + money(r.profit) + '</span>';
+  return h + (r.pa_paid ? ' <span title="PlayDoit la pagó por ir 2 goles arriba">⚡</span>' : '');
+}
+function gkNums(r){
+  return '🧠 <b>' + gkPct(r.logic) + '</b> de cada 100 <span class="muted">· lo normal en su liga ' + gkPct(r.base) +
+         ' · las casas ' + gkPct(r.casas) + '</span>';
+}
+function gkRow(r, i){
+  var t = String(r.match).split(' vs ');
+  return '<div class="m"><div class="mr" onclick="openLogic(' + i + ')">' +
+    '<div class="time">' + mxtime(r.match_date) + '<span class="small muted">' + esc(r.league) + '</span></div>' +
+    '<div class="t h">' + esc(t[0]) + '</div>' +
+    '<div class="pbw small">' + gkNums(r) + '</div>' +
+    '<div class="t">' + esc(t[1] || '') + '</div>' +
+    '<div class="pk" title="' + esc(r.reason || '') + '">' + r.icon + ' <b>' + esc(r.label) + '</b>' +
+    (r.us ? ' <span class="muted">' + esc(r.us) + '</span>' : '') + '</div>' +
+    '<div class="ic"></div></div>' +
+    '<div class="small muted" style="padding:0 14px 8px">' + esc(r.reason || '') + '</div>' +
+    '<div class="det" id="gkd' + i + '"></div></div>';
+}
+function gkVenue(name, v, where){
+  if (!v || !v.n) return '<tr><td>' + esc(name) + ' ' + where + '</td><td colspan="7" class="muted">sin partidos guardados</td></tr>';
+  return '<tr><td>' + esc(name) + ' ' + where + '</td><td>' + v.n + '</td><td>' + v.w + '-' + v.d + '-' + v.l + '</td><td>' +
+         v.gf.toFixed(1) + '</td><td>' + v.ga.toFixed(1) + '</td><td>' + v.scored + '</td><td>' + v.conceded + '</td><td>' + v.over25 + '</td></tr>';
+}
+function gkProp(f, prop, name){
+  var p = (f.props || {})[prop];
+  if (!p) return '';
+  var team = function(n, t, verb){ return t ? esc(n) + ' ' + verb + ' ' + t[0].toFixed(1) + ' y ' + (prop === 'corners' ? 'le sacan ' : 'su rival ve ') + t[1].toFixed(1) : ''; };
+  var who = [team(f.home, p.home, prop === 'corners' ? 'saca' : 've'), team(f.away, p.away, prop === 'corners' ? 'saca' : 've')];
+  return '<div>' + (prop === 'corners' ? '⛳' : '🟨') + ' <b>' + name + '</b>: se esperan ' + p.mu.toFixed(1) + ' (lo normal en su liga ' +
+         p.league_mu.toFixed(1) + ')' + (who[0] || who[1] ? ' · ' + who.join(' · ') + ' por partido' : '') + '</div>';
+}
+function logicDetailHtml(d, pick){
+  var f = d.facts || {}, g = f.goals || {}, v = f.venue || {}, b = f.h2h, h = '<div class="small" style="margin-top:6px">', i;
+  if (g.logic) {
+    h += '<div>⚽ <b>Goles esperados</b>: ' + esc(f.home) + ' ' + g.logic[0].toFixed(1) + ' · ' + esc(f.away) + ' ' + g.logic[1].toFixed(1) +
+         ' <span class="muted">(mitad el programa ' + (g.model ? g.model[0].toFixed(1) + '-' + g.model[1].toFixed(1) : '—') +
+         ' y mitad lo que mete y recibe cada uno ' + (g.data ? g.data[0].toFixed(1) + '-' + g.data[1].toFixed(1) : '—') +
+         '; lo normal en su liga ' + g.base[0].toFixed(1) + '-' + g.base[1].toFixed(1) +
+         (g.h2h_w ? '; entre ellos pesa ' + Math.round(g.h2h_w * 100) + ' de cada 100' : '') + ')</span></div>';
+  }
+  h += '<table style="margin-top:6px"><thead><tr><th>Equipo</th><th>Partidos</th><th title="Ganó-empató-perdió">G-E-P</th><th>Mete</th><th>Recibe</th>' +
+       '<th>Anotó en</th><th>Recibió gol en</th><th>Más de 2.5</th></tr></thead><tbody>' +
+       gkVenue(f.home, v.home, 'en casa') + gkVenue(f.away, v.away, 'de visitante') + '</tbody></table>';
+  h += gkProp(f, 'corners', 'Córners') + gkProp(f, 'cards', 'Tarjetas');
+  if (b && b.n) {
+    h += '<div>🤝 <b>Entre ellos</b>: ' + b.n + ' partidos · ' + esc(f.home) + ' ganó ' + b.w + ', empataron ' + b.d + ' y ' + esc(f.away) + ' ganó ' + b.l +
+         ' · ' + b.goals.toFixed(1) + ' goles por partido · ambos anotaron en ' + b.btts +
+         (b.corners !== null && b.corners !== undefined ? ' · ' + b.corners.toFixed(1) + ' córners' : '') +
+         (b.cards !== null && b.cards !== undefined ? ' · ' + b.cards.toFixed(1) + ' tarjetas' : '') + '</div>';
+  }
+  var rows = '', ms = f.markets || [];
+  for (i = 0; i < ms.length; i++) {
+    var m = ms[i], on = pick && m[0] === pick.market, gap = Math.round(m[3] * 100) - Math.round(m[4] * 100);   // 66 y 45 → +21
+    rows += '<tr' + (on ? ' style="font-weight:bold"' : '') + '><td>' + esc(m[1]) + (on ? ' <span class="small">← pick</span>' : '') + '</td><td>' + gkPct(m[3]) +
+            '</td><td>' + gkPct(m[4]) + '</td><td class="' + (gap >= 0 ? 'pos' : 'neg') + '">' + (gap >= 0 ? '+' : '') + gap +
+            '</td><td>' + gkPct(m[5]) + (m[7] ? '<span class="muted" title="Sin momio real de esta línea: lo de las casas se calcula de su línea de 2.5">*</span>' : '') +
+            '</td><td>' + gkUs(m[6]) + '</td></tr>';
+  }
+  h += '<div style="margin-top:8px"><b>Cada apuesta según la lógica</b> <span class="muted">· de cada 100: la lógica, lo normal en su liga y las casas. ' +
+       'Diferencia: cuánto se sale de lo normal. El pick es el que más se sale con 60 de cada 100 o más (hasta 85).</span></div>' +
+       '<table><thead><tr><th>Apuesta</th><th>Lógica</th><th>Lo normal</th><th>Diferencia</th><th>Casas</th><th>PlayDoit</th></tr></thead><tbody>' +
+       rows + '</tbody></table>';
+  return h + '</div>';
+}
+function openLogic(i){
+  var r = _gk && _gk.upcoming[i], box = el('gkd' + i);
+  if (!r || !box) return;
+  var row = box.parentNode;
+  row.className = row.className.indexOf('open') >= 0 ? row.className.replace(' open', '') : row.className + ' open';
+  if (row.className.indexOf('open') < 0) return;
+  if (_gkDet[r.id]) { box.innerHTML = _gkDet[r.id]; return; }
+  box.innerHTML = '<div class="muted small">Cargando…</div>';
+  getJSON('/api/board/logic/' + r.id, function(d){ _gkDet[r.id] = logicDetailHtml(d, r); var b2 = el('gkd' + i); if (b2) b2.innerHTML = _gkDet[r.id]; },
+    function(msg){ box.innerHTML = '<div class="muted small">' + esc(msg) + '</div>'; });
+}
+function gkFamRow(x){
+  return '<tr><td>' + x.icon + ' ' + esc(x.family) + '</td><td>' + x.won + '-' + x.lost + '</td><td>' + p100(x.hit) + '</td><td>' +
+         (x.n_c ? x.won_c + ' de ' + x.n_c + ' <span class="muted">(esperaban ' + x.exp_c.toFixed(1) + ')</span>' : '—') + '</td><td>' +
+         (x.priced ? _units(x.units) + ' <span class="muted small">en ' + x.priced + '</span>' : '—') + '</td></tr>';
+}
+function renderLogic(){
+  if (!_gk) return;
+  var i, h = '', lastDay = '', r = _gk.rules, a = _gk.record.all;
+  el('gkrule').innerHTML = '<b>Cómo piensa:</b> no mira lo que dicen las casas. Los goles salen de lo que mete y recibe cada uno en su cancha ' +
+    '(el local en casa y el visitante fuera, sus últimos ' + r.venue_n + ') contra lo normal de su liga, mitad y mitad con lo que espera el programa; ' +
+    'entre ellos (con ' + r.h2h_min + ' partidos o más) mueve un poco, nunca más de ' + Math.round(r.h2h_max * 100) + ' de cada 100. Con eso se simula el partido ' +
+    '(todos los marcadores posibles): goles, ambos anotan, ganador y doble oportunidad. Córners y tarjetas: lo que saca y le sacan a cada uno contra su liga, ' +
+    'y la rivalidad entre ellos. <b>El pick es el más firme:</b> de lo que sale ' + Math.round(r.firm_min * 100) + ' de cada 100 o más (hasta ' +
+    Math.round(r.firm_max * 100) + ', y a ' + esc(r.min_odds_us) + ' o mejor si PlayDoit lo paga), donde el partido más se sale de lo normal de su liga. ' +
+    'Las casas y el momio de PlayDoit se ven al lado solo para comparar. <b>No es para apostar, no cambia el 🎯 y no llega a Telegram:</b> sirve para medir si la lógica le gana a las casas.';
+  for (i = 0; i < _gk.upcoming.length; i++) {
+    var u = _gk.upcoming[i], d = mxday(u.match_date);
+    if (d !== lastDay) { h += '<div class="day">' + dayLabel(d) + '</div>'; lastDay = d; }
+    h += gkRow(u, i);
+  }
+  el('gknext').innerHTML = h || '<div class="muted">No hay partidos por jugar con pick por lógica: se arman en el morning y en el evening.</div>';
+  el('gkverdict').textContent = _gk.verdict;
+  el('gkkpis').innerHTML = kpi(a.n, 'Cobrados') + kpi(a.won, '✅ Ganados', 'pos') + kpi(a.lost, '❌ Perdidos', 'neg') + kpi(p100(a.hit), 'Acierto') +
+    kpi(a.n_c ? a.won_c + ' de ' + a.n_c : '—', 'Ganados con momio de las casas (esperaban ' + a.exp_c.toFixed(1) + ')') +
+    kpi(a.extra_pts === null ? '—' : (a.extra_pts > 0 ? '+' : '') + a.extra_pts, 'De cada 100, de más contra las casas', (a.extra_pts || 0) >= 0 ? 'pos' : 'neg') +
+    kpi(a.priced ? money(a.units) : '—', 'Apostando ' + stakeTxt() + ' a cada uno al momio de PlayDoit', a.units >= 0 ? 'pos' : 'neg');
+  var fr = '';
+  for (i = 0; i < _gk.record.by_family.length; i++) fr += gkFamRow(_gk.record.by_family[i]);
+  el('gkfam').innerHTML = fr || '<tr><td colspan="5" class="muted">Todavía no hay picks por lógica cobrados: se cobran en la noche.</td></tr>';
+  var hr = '';
+  for (i = 0; i < _gk.history.length; i++) {
+    var x = _gk.history[i];
+    hr += '<tr><td class="nw">' + shortDate(mxday(x.match_date)) + '</td><td>' + esc(x.match) + '</td><td>' + x.icon + ' ' + esc(x.label) + '</td><td>' + gkPct(x.logic) +
+          '</td><td>' + gkPct(x.casas) + '</td><td class="nw">' + esc(x.us || '—') + '</td><td class="nw">' + gkResult(x) + '</td></tr>';
+  }
+  el('gkhist').innerHTML = hr || '<tr><td colspan="7" class="muted">Todavía no hay picks por lógica cobrados.</td></tr>';
+}
+function loadLogic(){
+  getJSON('/api/board/logic', function(d){ _gk = d; _gkDet = {}; renderLogic(); },
+    function(msg){ el('gknext').innerHTML = '<div class="muted">' + esc(msg) + '</div>'; });
+}
+
 // ── Equipos ──
 var _teams = [], _charts = {};
 function chart(id, cfg){
@@ -1273,6 +1407,7 @@ function setStake(v){
   if (_lg) renderLeagues();
   if (_px) renderParlay();
   if (_pm) renderOther();
+  if (_gk) renderLogic();
   if (_chartsData && _chartsOpen) renderCharts();
 }
 (function(){

@@ -6,6 +6,8 @@ Las palabras del proyecto, en el sentido en que se usan aquí.
 |---|---|
 | **🎯 (recomendado)** | El pick que sí se sugiere jugar. Hoy: favorito fuerte según Pinnacle, -500 o mejor en PlayDoit, en liga con pago anticipado (o de 70+ en 12 ligas más de Europa y Asia) y, si gana menos de 70 de cada 100, con un momio que llegue al mínimo, o le falte menos de 1% ([08](08-picks-y-parlays.md)) |
 | **Pick** | Lo que más le gusta al programa de un partido. Todo partido analizado tiene uno |
+| **Por lógica** | La pestaña y la tabla `logic_picks` (v2.23.0, 8-dic-26): un pick por partido con los datos, una simulación del partido y la lógica de un especialista, sin mirar el mercado. Solo para medir si le gana a las casas: no cambia el 🎯 ni llega a Telegram ([08](08-picks-y-parlays.md)) |
+| **Lo normal de su liga** | En Por lógica: lo que saldría con dos equipos promedio de esa liga. "El más firme" es lo que sale 60 de cada 100 o más donde el partido más se sale de eso |
 | **Momio americano** | +128 = ganas 128 por cada 100; -140 = apuestas 140 para ganar 100. Es como lo muestra PlayDoit y como se muestra todo al dueño |
 | **Momio mínimo** | El momio a partir del cual vale la pena el pick ("apuesta si paga X o mejor") |
 | **De cada 100** | Una probabilidad dicha en palabras: "gana 65 de cada 100 partidos así" |
