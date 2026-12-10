@@ -6,7 +6,7 @@ Un `.exe` que corre en la PC del dueño y se abre en el navegador: **http://127.
 `dashboard/app.py` (Flask) con `dashboard/ui_es5.js`; lee la base (no escribe, salvo su consumo y el
 respaldo). Versión en `VERSION` (2.26.0 en diciembre de 2026).
 
-**Pestañas** (5 desde v2.23.0, 8-dic-26: se agregó Por lógica; 4 desde v2.20.0, 30-nov-26; antes eran 8). El dueño: "tenemos demasiadas pestañas, busca unirlas,
+**Pestañas** (6 desde v2.27.0, 10-dic-26: se agregó Castigados; 5 desde v2.23.0, 8-dic-26: Por lógica; 4 desde v2.20.0, 30-nov-26; antes eran 8). El dueño: "tenemos demasiadas pestañas, busca unirlas,
 compara cuáles se pueden unir y hazlo". Los nombres viejos (guardados en el navegador o en el enlace: `#dias`,
 `#ligas`, `#graficas`, `#anteriores`, `#equipos`) llevan a la nueva (`TAB_ALIAS`).
 
@@ -17,6 +17,7 @@ compara cuáles se pueden unir y hazlo". Los nombres viejos (guardados en el nav
 | Parlay | Los parlays por jugar y los ya cobrados; abajo, "Con otros mercados · solo para medir": cada parlay comparado con su gemelo de otros mercados (desde v2.16.0) |
 | Por lógica | Desde v2.23.0 (abajo): un pick por partido con los datos, la simulación y la lógica de un especialista, sin el mercado, con su porqué en palabras; al lado, lo normal de su liga, las casas y el momio de PlayDoit. Abrir un partido muestra cada apuesta y los datos de cada equipo. Abajo, cómo le va contra las casas y lo cobrado de 14 días. **Solo para medir**: no cambia el 🎯 ni llega a Telegram |
 | Resultados | Junta las que eran Por día, Ganadas y perdidas, Por liga y Gráficas, con un solo selector (🎯, todos los picks, parlays o, desde v2.24.0, 🧠 por lógica): la tendencia de 7 días; **"¿Y si hubiéramos apostado más?"**; un día a la vez con sus partidos; la gráfica de cada día y de cada semana; por liga (hoy o desde el 22-oct); por tipo de apuesta, mejores aciertos y fallos; y "Más gráficas" (se abre) |
+| Castigados | Desde v2.27.0 ([08](08-picks-y-parlays.md)): cada tipo de pick con su récord desde el 22-oct, si está castigado (más perdidas que ganadas con 10 o más) y desde cuándo, o cuándo regresó; los castigados por jugar con su momio; los ya jugados con su resultado y **su propio dinero**, que no cuenta en ninguna otra parte; y las entradas y salidas. En Próximos y Partidos, el partido de un pick castigado dice "🚫 Pick castigado · ver en Castigados" (`/api/board/punished`, `board.punished_board`, `board.apart_punished`) |
 | Partidos | Junta las que eran Anteriores y Equipos: los partidos jugados con el resultado de cada pick; al escribir 3 letras de un equipo salen sus botones y su historia se abre arriba de la lista. Desde v2.18.0, un pick de goles que ya se decidió con el partido en juego sale ✅/❌ desde ese momento, provisional (`live_scores.decided_result`); los nombres de equipo, como los lee el dueño ("Willem II", "Racing de Santander") |
 
 **Qué se unió y por qué (v2.20.0):**

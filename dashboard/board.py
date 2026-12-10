@@ -24,6 +24,7 @@ from src.features.live_scores import POSTPONED
 from dashboard.display import league_name, market_name, team_name
 from dashboard.visibility import who_was_right
 from src.models.program_picks import LOW_HISTORY
+from src.models.pick_punish import is_true
 
 SINCE = "2026-09-01"
 FAMILIES = ("Ganador", "Goles", "Ambos anotan", "Córners", "Tarjetas")
@@ -175,7 +176,8 @@ def _pick_info(p: dict) -> dict:
     when = when.tz_convert("UTC") if when.tzinfo else when.tz_localize("UTC")
     base = {"rebuilt": _str(p.get("source")) == "reconstruido", "old_model": bool(when < MODEL_FIXED),
             "reason": _str(p.get("reason")) or "", "star_note": _str(p.get("star_note")) or "",
-            "form_note": _str(p.get("form_note")) or "", "lineup_mark": _str(p.get("lineup_mark")) or ""}
+            "form_note": _str(p.get("form_note")) or "", "lineup_mark": _str(p.get("lineup_mark")) or "",
+            "punished": is_true(p.get("punished"))}
     if not _str(p.get("market")):              # sin pick: el motivo (v2.1)
         return {**base, "none": True, "result": "none"}
     return {**base, "label": p.get("label"), "family": _str(p.get("family")) or "Ganador", "result": res_p,
@@ -184,6 +186,17 @@ def _pick_info(p: dict) -> dict:
             "winner": who_was_right(p.get("model_prob"), p.get("market_prob"), res_p),
             # 24-oct-26: con poca historia se ve, pero no cuenta en los aciertos
             "low": base["reason"].startswith(LOW_HISTORY)}
+
+
+def apart_punished(pick: dict | None) -> tuple:
+    """Función pura: (lo que se ve, el castigado). El pick castigado (v2.27.0, pick_punish) no se ve en
+    la fila ni cuenta en ningún total: en su lugar queda "castigado" (como un sin pick) y el pick va
+    aparte, para la pestaña Castigados."""
+    if not pick or not pick.get("punished") or not pick.get("label"):
+        return pick, None
+    stub = {"rebuilt": pick.get("rebuilt", False), "old_model": pick.get("old_model", False), "reason": "",
+            "star_note": "", "form_note": "", "lineup_mark": "", "none": True, "result": "none", "punished": True}
+    return stub, pick
 
 
 def past_matches(matches: pd.DataFrame, mvs: pd.DataFrame, picks: pd.DataFrame, bets: pd.DataFrame,
@@ -247,10 +260,11 @@ def past_matches(matches: pd.DataFrame, mvs: pd.DataFrame, picks: pd.DataFrame, 
         bets_out = [{"market": market_name(b["market"]), "result": _str(b.get("result")) or "pending",
                      "profit": _per_unit(b)}
                     for b in _near(bt, key, r["date"]) if _str(b.get("result")) != "stale"]
+        pick, punished = apart_punished(pick)
         out.append({"date": day.strftime("%Y-%m-%d"), "league": league_name(r["league"]),
                     "league_key": r["league"], "home": team_name(r["h"]), "away": team_name(r["a"]),
                     "key": key, "score": [hg, ag], "corners": _corners(r), "cards": _cards(r),
-                    "fav": fav, "pick": pick, "bets": bets_out})
+                    "fav": fav, "pick": pick, "punished": punished, "bets": bets_out})
     now = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz="UTC")
     now = now.tz_convert("UTC") if now.tzinfo else now.tz_localize("UTC")
     lv = _by_match(live_rows, key=lambda r: canon(f"{r['home']} vs {r['away']}"))
@@ -292,6 +306,7 @@ def past_matches(matches: pd.DataFrame, mvs: pd.DataFrame, picks: pd.DataFrame, 
                         pick = _provisional(pick, p, sc)
                 elif sc.get("status") == "live" and score and pick.get("label"):
                     pick = _decided_live(pick, p, sc)
+            pick, punished = apart_punished(pick)
             hc, ac = (_num(sc.get("home_corners")), _num(sc.get("away_corners"))) if sc else (None, None)
             hk, ak = (_num(sc.get("home_cards")), _num(sc.get("away_cards"))) if sc else (None, None)
             out.append({"date": (when - pd.Timedelta(hours=6)).tz_localize(None).normalize().strftime("%Y-%m-%d"),
@@ -300,7 +315,8 @@ def past_matches(matches: pd.DataFrame, mvs: pd.DataFrame, picks: pd.DataFrame, 
                         "key": k, "score": score,
                         "corners": [int(hc), int(ac)] if hc is not None and ac is not None and (hc or ac) else None,
                         "cards": int(hk + ak) if hk is not None and ak is not None else None,
-                        "started": True, "live": live_status, "fav": fav, "pick": pick, "bets": []})
+                        "started": True, "live": live_status, "fav": fav, "pick": pick, "punished": punished,
+                        "bets": []})
     out.sort(key=lambda x: x["date"], reverse=True)
     return out
 
@@ -829,3 +845,33 @@ def picks_series(rows: list) -> dict:
             cum.append(round(total, 2) if d >= first and (name != "old" or d <= daily.index.max()) else None)
         out[name] = cum
     return out
+
+
+def punished_board(rows: list, upcoming: list | None = None, state: dict | None = None) -> dict:
+    """Castigados (v2.27.0, 10-dic-26): los tipos de pick con su récord y si están castigados, los picks
+    castigados por jugar y los ya jugados con su propio dinero (no cuenta en ningún otro total).
+    rows: past_matches (cada fila trae aparte su castigado); upcoming: los castigados por jugar
+    ({match, league, time, date, label, family, odds_us}); state: model_state['pick_punish']."""
+    played, done = [], []
+    for r in rows:
+        p = r.get("punished")
+        if not p:
+            continue
+        res = p.get("result")
+        settled = res in PLAYED and not p.get("provisional")
+        item = {"date": r["date"], "league": r.get("league") or "", "match": f"{r['home']} vs {r['away']}",
+                "score": r.get("score"), "type": p.get("label"), "family": p.get("family"),
+                "result": res if res in PLAYED else "pending", "provisional": bool(p.get("provisional")),
+                "profit": p.get("profit") if res in PLAYED else None, "odds": _american(p.get("profit")),
+                "model": p.get("model"), "market": p.get("market")}
+        played.append(item)
+        if settled:
+            done.append(item)
+    played.sort(key=lambda x: x["date"], reverse=True)
+    st = state or {}
+    types = sorted(((st.get("types") or {}).items()),
+                   key=lambda kv: (not kv[1].get("punished"), -(int(kv[1].get("lost") or 0) - int(kv[1].get("won") or 0))))
+    return {"record": _record(done), "played": played, "upcoming": upcoming or [],
+            "types": [{"key": k, **v} for k, v in types], "punished": list(st.get("punished") or []),
+            "changes": list(st.get("changes") or [])[:12], "updated": st.get("updated"),
+            "min_picks": st.get("min_picks"), "counted_since": st.get("counted_since")}

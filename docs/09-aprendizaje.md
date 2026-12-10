@@ -10,7 +10,8 @@ porque las corridas de GitHub no guardan nada.
 
 - **Apuestas sombra** (`shadow_bets`): lo que el modelo propondría en cada mercado, con la cuota del momento
   y la de cierre de Pinnacle. Miden si el mercado se mueve hacia el modelo (CLV) y si gana.
-- **Picks guardados** (`program_picks`): el resultado real de cada pick y de cada 🎯.
+- **Picks guardados** (`program_picks`): el resultado real de cada pick y de cada 🎯. También los castigados (v2.27.0): solo
+  se apartan de lo que ve el dueño, todo lo que aprende de aquí los sigue leyendo; su récord decide si regresan.
 - **Análisis** (`model_vs_sharp`): las probabilidades del modelo contra Pinnacle en cada partido.
 
 **Qué aprende (pasos del weekly):**

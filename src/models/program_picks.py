@@ -144,10 +144,13 @@ PICKS_ALTERS = ("ALTER TABLE program_picks ADD COLUMN IF NOT EXISTS source TEXT"
                 # aviso de que un grande de nombre viene mal (big_names, 13-nov-26). Solo informa
                 "ALTER TABLE program_picks ADD COLUMN IF NOT EXISTS form_note TEXT",
                 # las bajas que pesan (26-nov-26, lineup_marks): solo marca, no quita el 🎯
-                "ALTER TABLE program_picks ADD COLUMN IF NOT EXISTS lineup_mark TEXT")
+                "ALTER TABLE program_picks ADD COLUMN IF NOT EXISTS lineup_mark TEXT",
+                # castigado (v2.27.0, 10-dic-26, pick_punish): se guarda y se cobra, pero no sale
+                # en Próximos, Partidos, Resultados, el dinero ni Telegram; se ve en Castigados
+                "ALTER TABLE program_picks ADD COLUMN IF NOT EXISTS punished BOOLEAN")
 _COLS = ("match", "match_date", "league", "display", "market", "label", "family", "reason", "model_prob",
          "market_prob", "lean", "min_us", "best_odds", "playdoit_odds", "value", "lineup", "star_note",
-         "form_note", "lineup_mark")
+         "form_note", "lineup_mark", "punished")
 
 NO_EDGE = "Sin ventaja: el programa ve lo mismo que el mercado"
 TOO_FAR = "El programa se separa demasiado del mercado: probablemente se equivoca"
@@ -463,12 +466,15 @@ def mark_of(soft: dict | None) -> str | None:
 
 
 def _row(r: dict, kick, display, pick_: dict | None, reason: str | None, source=None, lineup=None,
-         star_note=None, form_note=None, lineup_mark=None) -> dict:
+         star_note=None, form_note=None, lineup_mark=None, punished=()) -> dict:
+    """punished: los tipos de pick castigados (pick_punish): el pick sin 🎯 de uno de ellos sale marcado."""
+    from src.models.pick_punish import flag
     base = {"match": str(r["match"]).lower(), "match_date": pd.Timestamp(kick).to_pydatetime(),
             "league": r.get("league"), "display": display, "source": source, "lineup": lineup,
             "star_note": star_note if pick_ and reason else None,
             "form_note": form_note if pick_ else None,     # con 🎯 o sin él: es un aviso, no un motivo
-            "lineup_mark": lineup_mark}                    # las bajas que pesan (26-nov-26): solo marca
+            "lineup_mark": lineup_mark,                    # las bajas que pesan (26-nov-26): solo marca
+            "punished": flag(pick_["market"] if pick_ else None, reason, punished)}
     if not pick_:
         return {**base, **{c: None for c in ("market", "label", "family", "model_prob", "market_prob", "lean",
                                              "min_us", "best_odds", "playdoit_odds", "value")}, "reason": reason}
@@ -740,7 +746,7 @@ def _snap_before(idx: dict, key: str, kick, before) -> dict | None:
 
 def build_picks(mvs: pd.DataFrame, upcoming: pd.DataFrame, snaps: pd.DataFrame | None = None, ratio=None,
                 normalize=None, props_for=None, bias=None, lineups_for=None, paused=(), form_for=None,
-                groups_for=None) -> list:
+                groups_for=None, punished=()) -> list:
     """Función pura: el pick (o "sin pick" con su motivo) de cada partido de
     model_vs_sharp (la fila más reciente) con la última fila de
     upcoming_matches. snaps: odds_history, para los momios de cuando se
@@ -753,7 +759,9 @@ def build_picks(mvs: pd.DataFrame, upcoming: pd.DataFrame, snaps: pd.DataFrame |
     groups_for(local, visitante, liga) → el grupo de cada lado por su nombre y
     cómo viene (big_names.groups_of_match): de ahí sale la marca ⭐ del 🎯
     (firm_note). Tampoco decide: v2.13.0 quitaba el 🎯 con esto y el dueño no
-    quiso menos picks (v2.14.0)."""
+    quiso menos picks (v2.14.0).
+    punished: los tipos de pick castigados (pick_punish, v2.27.0): el pick sin 🎯
+    de uno de ellos se guarda igual, marcado; el pick no cambia."""
     from src.models.side_bias import drop_phantoms
     up = {match_key(r.home_team_norm, r.away_team_norm, normalize): r for r in upcoming.itertuples(index=False)}
     idx = _snap_index(snaps if snaps is not None else pd.DataFrame(), normalize)
@@ -783,7 +791,8 @@ def build_picks(mvs: pd.DataFrame, upcoming: pd.DataFrame, snaps: pd.DataFrame |
                                  pk["market"], teams[0] if pk["market"] == "home_win" else teams[1])
                 form = " · ".join(x for x in (firm, form) if x) or None
         rows.append(_row(r, r["match_date"], f"{u.home_team} vs {u.away_team}" if u is not None else None, pk, why,
-                         lineup=lineup, star_note=note, form_note=form, lineup_mark=mark_of(soft)))
+                         lineup=lineup, star_note=note, form_note=form, lineup_mark=mark_of(soft),
+                         punished=punished))
     return rows
 
 
@@ -1110,12 +1119,16 @@ def snapshot_picks(hours: int = SNAPSHOT_HOURS, engine=None) -> int:
         from src.models.big_names import picks_fns
         from src.models.filter_learner import paused_regions
         form_for, groups_for = picks_fns(engine, normalize_team)
+        # los tipos de pick castigados (v2.27.0): con el récord de ahora; si no se pudo leer, los de antes
+        from src.models import pick_punish as PUN
+        punish = PUN.compute(engine)
+        punished = tuple((punish or PUN.previous(engine) or {}).get("punished") or ())
         leagues, teams = props_scope(mvs, normalize_team)
         kicks = list(zip(mvs["league"], mvs["match_date"])) if "league" in mvs.columns else []
         rows = build_picks(mvs, up, snaps, _ratio(engine), normalize_team, _props_for(engine, leagues, teams, kicks),
                            load_bias(engine),
                            _lineups_for(engine, normalize_team), paused_regions(engine),
-                           form_for=form_for, groups_for=groups_for)
+                           form_for=form_for, groups_for=groups_for, punished=punished)
         early = started_early(engine, normalize_team, now)
         frozen = [r for r in rows if _row_key(r, normalize_team) in early]
         rows = [r for r in rows if _row_key(r, normalize_team) not in early]
@@ -1126,11 +1139,15 @@ def snapshot_picks(hours: int = SNAPSHOT_HOURS, engine=None) -> int:
         with engine.begin() as conn:
             _ensure(conn)
             _upsert(conn, rows, "program_picks.result IS NULL AND program_picks.match_date > NOW()", track_changes=True)
+            if punish is not None:            # la lista y la marca de cada pick, en la misma transacción
+                PUN.save(conn, punish)
     except Exception as e:
         log.error(f"❌ Picks del programa no guardados: {type(e).__name__}: {str(e)[:200]}")
         return 0
     n = sum(1 for r in rows if r["market"])
+    hidden = sum(1 for r in rows if r.get("punished"))
     print(f"🎯 Picks del programa: {n} de {len(rows)} partidos"
+          + (f" · {hidden} castigados ({', '.join(PUN.type_name(k) for k in punished)})" if hidden else "")
           + (f" · {len(frozen)} ya empezaron según ESPN (sin tocar)" if frozen else ""))
     return len(rows)
 

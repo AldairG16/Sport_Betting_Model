@@ -6,7 +6,9 @@
 
 - Cada partido analizado tiene **un** pick: el mercado que más le gusta al programa entre todos (ganador,
   goles 1.5/2.5/3.5, ambos anotan, córners, tarjetas…), con el **momio mínimo** que debe pagar PlayDoit, en
-  americano. **Nunca se esconde un pick**: los filtros solo marcan.
+  americano. **Nunca se esconde un pick**: los filtros solo marcan. La única excepción, pedida por el dueño
+  (v2.27.0, 10-dic-26): **los picks castigados** (abajo) se guardan y se cobran igual, pero solo se ven en la
+  pestaña Castigados.
 - Se guarda en el morning y se **rehace en cada cierre** (cada 30 min) con los momios nuevos y la alineación
   publicada. Se guarda también el pick de antes de la alineación, para medir el cambio.
 - **Queda fijo al empezar el partido** (la hora de ESPN si llega antes): el último antes del partido es el que
@@ -51,6 +53,35 @@ viene con 15 puntos o menos de sus últimos 30 en liga, el pick lo dice ("Juvent
 El partido sin 🎯 dice por qué en palabras (`star_note`): "no hay favorito claro", "paga muy poco (-667)",
 "esta liga no tiene pago anticipado", "le faltan 5 titulares", "paga poco para lo que gana (-278)… vale la
 pena solo si PlayDoit lo paga a -260 o mejor", "no llega a muy favorito para esta liga… el 🎯 pide 70 o más".
+
+**Los picks castigados** (`src/models/pick_punish.py`, `program_picks.punished`, v2.27.0, 10-dic-26). El dueño:
+"castigar ... picks en donde tenemos más pérdidas que victorias ... que se sigan guardando y el programa siga
+aprendiendo de ellos pero que ya no aparezcan en los resultados principales si no que en el dashboard aparezcan en
+los castigados, y que no afecte al dinero":
+
+- **El tipo de pick** es su mercado (Gana el local, No anotan ambos, Menos de 2.5 goles…); córners y tarjetas sin
+  la línea (Menos córners, Más tarjetas).
+- **Se castiga** cuando, con **10 o más cobrados** desde el 22-oct (lo mismo que cuenta Resultados, sin los de poca
+  historia), lleva **más perdidas que ganadas**. **Regresa solo** cuando vuelve a tener tantas ganadas como
+  perdidas: sus picks se siguen guardando y cobrando, y esos resultados cuentan en su récord.
+- **El pick no cambia**: el partido sigue con el mismo pick, solo marcado `punished = TRUE`. En Próximos y Partidos
+  sale "🚫 Pick castigado · ver en Castigados"; no está en Resultados, Por día, Por liga, las gráficas, el
+  encabezado ni Telegram, y **su dinero no cuenta** en ninguno. La pestaña **Castigados** lo muestra con su propio
+  dinero, el récord de cada tipo, cuándo entró y cuándo regresó.
+- **El 🎯 nunca se castiga**: tiene su propia regla (un favorito claro casi nunca pierde más de lo que gana).
+- **Todo lo que aprende de `program_picks` lo sigue leyendo** (filtro por región, vigilancias, calibración, ligas
+  del parlay): solo se aparta de lo que ve el dueño.
+- El snapshot calcula la lista con el récord de ese momento (`pick_punish.compute`, una consulta agregada de ~20
+  filas), marca cada pick y guarda la lista (`model_state['pick_punish']`) en la misma transacción. Si no puede leer
+  el récord, usa la lista de la corrida anterior. El chequeo 28 revisa que la marca y la lista cuadren
+  ([12](12-auditoria-y-chequeos.md)).
+- **Por qué por tipo y no por liga** (medido el 10-dic-26, semana por semana con lo que se sabía cada día): en 126
+  mil picks de 2012 a 2026, castigar los tipos con más perdidas que ganadas deja lo que queda en −6.9% en vez de
+  −10.0% al momio promedio; castigar ligas, entre 0 y +1.2 puntos. La mejora viene de apartar los picks que por su
+  momio ganan menos de la mitad, no de que la racha siga. Con los picks reales desde el 1-nov, +467 pesos
+  apostando 50 contra +128 de las ligas.
+- Al instalarse salieron castigados **No anotan ambos** (33-47), **Menos de 2.5 goles** (41-51) y **Más de 3.5
+  goles** (18-20): uno de cada 5 picks sin 🎯. El Empate (5-7 contando septiembre) no entra: desde el 22-oct va 1-0.
 
 **Los parlays** (`src/models/program_parlays.py`, tabla `program_parlays`):
 

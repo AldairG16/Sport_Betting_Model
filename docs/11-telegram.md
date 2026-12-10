@@ -6,6 +6,11 @@ El bot le escribe al dueño (`TELEGRAM_CHAT_ID`) y copia lo de los partidos al *
 (registrado desde el 8-nov-26 reenviándole al bot un mensaje del canal; se guarda en `model_state`). Todo en
 palabras normales y momios americanos.
 
+**Los picks castigados no llegan** (v2.27.0, 10-dic-26, [08](08-picks-y-parlays.md)): ni en los bloques, ni con la
+alineación, ni en el último aviso, ni en la noche, la mañana o el semanal, y no cuentan en su dinero
+(`punished IS NOT TRUE` en `match_blocks`, `telegram_reports` y el aviso de alineación de `lineup_alerts`). Solo
+se ven en la pestaña Castigados del dashboard.
+
 | Mensaje | Cuándo | A quién | Módulo |
 |---|---|---|---|
 | **Bloque de la mañana** | En la primera revisión desde las 06:00: todos los partidos de hoy de antes de las 12:00, cada uno con su pick, "🎯 RECOMENDADO" y su momio mínimo o "solo para seguir", ✅ si ya tiene alineación, y los parlays que empiezan ahí | Dueño | `match_blocks.py` |
