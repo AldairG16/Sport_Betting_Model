@@ -876,7 +876,12 @@ Cómo piensa (`logic_picks.evaluate_match`):
   más y menos de 1.5, 2.5 y 3.5 y ambos anotan. El ganador va mitad el modelo del programa y mitad la
   simulación; la doble oportunidad sale de ahí.
 - **Córners y tarjetas:** el modelo calibrado de `props_fair` (lo que saca y le sacan a cada uno contra su
-  liga), en las líneas de siempre y en la de las casas si es .5.
+  liga), en las líneas de siempre y en la de las casas si es .5. **Tarjetas con el estilo** (v2.26.0, 10-dic-26,
+  el dueño eligió 1a): las tarjetas esperadas × un factor de las faltas de los dos y la posesión del visitante
+  (`style_factor`, los z de `team_style`; `CARDS_STYLE`, topado a ±10%; del 5 al 95 por ciento de los partidos
+  queda entre 0.93 y 1.07). Sin perfil de alguno, como antes. `facts.props.cards` guarda el factor (`style`) y
+  lo que salía sin él (`mu_no_style`) para medir si le gana a las casas; el porqué lo dice si mueve 3 de cada
+  100 o más. Córners no: la prueba limpia no lo sostuvo ([07](07-modelo.md)).
 - **Lo normal de su liga:** el mismo cálculo con dos equipos promedio de esa liga (goles del último año de
   `matches`, con 30 partidos o más; sin eso, 1.50 y 1.20).
 - **El más firme** (`firmest`): de lo que sale **60 de cada 100 o más** y no pasa de 85 (más ya no paga nada),

@@ -55,12 +55,16 @@ jun-2025 y se confirmó con jul-2025 a hoy.
   que esperan las casas en las dos épocas: local que presiona contra visita de contragolpe −3.9 de cada 100
   (676 partidos, z −2.2); local de contragolpe contra visita de posesión −4.5 (734, z −2.9). Se probaron 13
   choques × 3 resultados: con tantas ideas, una z de −2.9 no alcanza para tocar el 🎯.
-- **Córners y tarjetas: el estilo sí mueve el cálculo.** Contra los promedios de los últimos 20 de cada equipo
-  y de la liga (como `props_fair`), sumar centros, posesión y tiros separa los partidos de más y menos córners
-  (los que el estilo sube salen 10.3 por partido; los que baja, 9.6; la base los veía casi iguales); faltas,
-  presión y posesión hacen lo mismo con las tarjetas (4.5 contra 3.9). Pérdida logarítmica −2.7876 → −2.7716 en
-  córners y −2.1582 → −2.1504 en tarjetas, en la época nunca vista. **No se pudo comparar con las casas**: no hay
-  momios de córners ni de tarjetas en la historia.
+- **Córners y tarjetas: en tarjetas sí, en córners no** (corregido el 10-dic-26). La primera prueba (9-dic) daba
+  mejora en los dos (pérdida logarítmica −2.7876 → −2.7716 en córners y −2.1582 → −2.1504 en tarjetas), pero
+  comparaba a cada equipo con su liga en **toda** la historia, que mete lo que pasó después. Rehecha limpia
+  (`estilo1209/s7_clean.py`: el estilo contra la liga en los 365 días anteriores, la base con el promedio de
+  la liga del año anterior y los últimos 20 de cada equipo, como `props_fair`; aprende en una época y se prueba
+  en la otra, y al revés), en 18 mil partidos: **tarjetas** mejora en las dos direcciones (−2.1661 → −2.1580 y
+  −2.1643 → −2.1604; más de 4.5: Brier 0.2290 → 0.2283): las faltas de los dos y la posesión del visitante
+  (el que tiene la pelota de visita provoca faltas del local). **Córners** empeora en una época (−2.7592 →
+  −2.7753) y mejora en la otra: no se usa. **No se pudo comparar con las casas**: no hay momios de córners ni
+  de tarjetas en la historia.
 - **Árbitro: cambia las tarjetas, no los goles.** football-data trae el árbitro solo de Inglaterra (Premier a
   quinta) y Escocia, y solo después del partido: 42,392 partidos de 2012-13 a hoy. Con sus partidos anteriores
   (lo que sacó contra lo que se esperaba por la liga y los dos equipos), en la época nunca vista (2022-23 a hoy,
@@ -70,7 +74,29 @@ jun-2025 y se confirmó con jul-2025 a hoy.
   que dice el mercado con cualquier árbitro. Para usarlo falta saber el árbitro **antes** del partido: ni ESPN
   ni TheSportsDB lo publican (vacío) y no hay fuente gratis conectada.
 - Lo que sí quedó: la tarjeta «Cómo juegan» del dashboard ([10](10-dashboard.md)), solo información. El modelo,
-  el 🎯, los parlays y «Por lógica» no lo leen.
+  el 🎯 y los parlays no lo leen.
+- **v2.26.0 (10-dic-26), el dueño eligió "1 a, 2 a, 3 b":** (1a) las tarjetas de «Por lógica» con el estilo,
+  para medir si le ganan a las casas sin tocar el 🎯 (`logic_picks.CARDS_STYLE`, [08](08-picks-y-parlays.md));
+  (2a) la pista del contragolpe vigilada cada semana (`style_watch.py`, [09](09-aprendizaje.md)); (3b) el
+  árbitro se deja por ahora.
+
+**Lo que el mercado no ve (10-dic-2026).** El dueño: "revisa cuáles son las cosas que el mercado no revisa, las
+cosas donde pasan desapercibidas y causan gran diferencia". Con los números de ESPN (22 mil partidos) se probaron
+22 ideas nuevas, declaradas antes de mirar, contra el momio de cierre en las dos épocas
+(`estilo1209/s10_blind.py`, `s11_blind2.py`): dominio en tiros sin premio en el marcador (mala suerte) y al
+revés, puntería y portero de suerte, partidos de muchos o pocos tiros, posesión estéril (mucha pelota, pocos
+tiros), dos equipos que se meten atrás, el favorito que no domina en tiros, el no favorito que sí, y el favorito
+de élite táctica (presiona y toca bien). **Ninguna repite en las dos épocas con dinero.** Lo más parecido: dos
+equipos que se meten atrás → empate (+2.4 y +2.7 de cada 100; z 0.7 y 1.3, 176 y 475 partidos) y partidos de
+pocos tiros → menos de 2.5 (+1.7 y +2.4; apostarlo deja +0.1% y +0.7%): pistas, no pruebas. El dueño ("puede
+ser empate o pocos goles") pidió vigilar "los dos atrás" a empate y a menos de 2.5 (`style_watch.py`). El favorito local
+de 60+ que no domina en tiros gana **más** de lo que dicen las casas (−3.9 y −3.2 en "no gana"), que es el sesgo
+del favorito que ya usa el 🎯. Junto con las búsquedas anteriores (~180 ideas: noviembre y diciembre, ver
+[09](09-aprendizaje.md)), lo que el mercado sí deja pasar es poco y ya está en uso o vigilado: el favorito claro
+(70+) que las casas pagan como si ganara 3-4 de cada 100 menos (el 🎯), el pago anticipado y el bono de parlay de
+PlayDoit, la sobre-reacción a una mala racha (real pero chica), el árbitro en tarjetas (sin fuente antes del
+partido) y la pista del contragolpe (vigilada). Lo que más pesa en la ganancia no es una idea del partido sino
+el precio de PlayDoit (~16 pesos por semana por cada 1%).
 
 <!-- detalle movido de OPERACION.md -->
 

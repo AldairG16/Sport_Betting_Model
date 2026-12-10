@@ -142,7 +142,10 @@ el dashboard: `program_picks` (🎯 = sin `reason`) y los parlays con bono de `p
   lo acumulado y los cambios con la alineación (`lineup_changes.format_lines`, ahora con "¿Conviene cambiar
   el pick con la alineación?" en vez de z-scores). Desde v2.22.0, al final, "🤝 ENTRE ELLOS (solo se mide)":
   una línea por señal de los duelos y si alguna le gana a las casas (`h2h_watch.weekly_lines`, lee lo que
-  guardó el paso del weekly). Aparte, un aviso solo cuando una señal pasa a "a favor".
+  guardó el paso del weekly). Aparte, un aviso solo cuando una señal pasa a "a favor". Desde v2.26.0, después,
+  "♟️ CHOQUE DE ESTILOS (solo se mide)": las dos señales del contragolpe y las dos de "los dos atrás" (empate y
+  menos de 2.5), lo que salió y lo que decían las casas
+  (`style_watch.weekly_lines`), con su aviso aparte igual.
 
 La ganancia se dice "apostando 50 a cada uno" (hasta el 8-nov-26, 100): el pick a 1 unidad al momio de PlayDoit × 50. Si la base
 falla no se manda nada (antes salía "Sin apuestas"). El aviso de una corrida con pasos fallidos (`send_health_check`) ya no

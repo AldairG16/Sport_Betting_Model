@@ -19,9 +19,9 @@ decisión.
 
 | # | Documento | Qué tiene |
 |---|---|---|
-| 07 | [El modelo](07-modelo.md) | Dixon-Coles, el ensemble, las features, xG, córners y tarjetas, alineaciones, fuerza de liga y calibración; lo medido y dejado fuera (entre ellos, estilo de juego y árbitro) |
+| 07 | [El modelo](07-modelo.md) | Dixon-Coles, el ensemble, las features, xG, córners y tarjetas, alineaciones, fuerza de liga y calibración; lo medido y dejado fuera (entre ellos, estilo de juego y árbitro) y lo que el mercado no ve (10-dic) |
 | 08 | [Picks y parlays](08-picks-y-parlays.md) | La regla del pick y del 🎯, `program_picks`, el parlay con bono, PlayDoit y cómo se cobra |
-| 09 | [Aprendizaje](09-aprendizaje.md) | Las apuestas sombra, el peso del modelo, el sesgo por lado, los filtros aprendidos, Pinnacle y el modo recolección |
+| 09 | [Aprendizaje](09-aprendizaje.md) | Las apuestas sombra, el peso del modelo, el sesgo por lado, los filtros aprendidos, Pinnacle, el modo recolección y las vigilancias semanales (entre ellos, choque de estilos) |
 
 ## Lo que ve el dueño
 

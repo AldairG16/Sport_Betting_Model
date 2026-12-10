@@ -901,6 +901,12 @@ def send_weekly_report():
         lines += h2h_watch.weekly_lines(h2h_watch.load_h2h_watch())
     except Exception as e:                        # el bloque nunca tumba el reporte semanal
         log.error(f"❌ Entre ellos en el reporte: {type(e).__name__}: {str(e)[:160]}")
+    # ── El choque de estilos, vigilado (v2.26.0): igual, lo guardó su paso del weekly ──
+    try:
+        from src.models import style_watch
+        lines += style_watch.weekly_lines(style_watch.load_style_watch())
+    except Exception as e:
+        log.error(f"❌ Choque de estilos en el reporte: {type(e).__name__}: {str(e)[:160]}")
     lines.append("<i>Apuesta con responsabilidad.</i>")
 
     msg = "\n".join(lines)

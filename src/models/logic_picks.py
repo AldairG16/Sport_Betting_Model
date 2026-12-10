@@ -20,7 +20,8 @@ Cómo piensa, mercado por mercado:
     ambos anotan. El ganador: la mitad el modelo del programa y la mitad la simulación; la doble oportunidad
     sale de ahí.
   - Córners y tarjetas: el modelo calibrado de props_fair (lo que saca y le sacan a cada uno, contra su liga)
-    y el mismo toque de entre ellos (una rivalidad con muchas tarjetas sube las tarjetas).
+    y el mismo toque de entre ellos (una rivalidad con muchas tarjetas sube las tarjetas). Las tarjetas, además,
+    con cómo juega cada uno (10-dic-26, v2.26.0, ver CARDS_STYLE).
   - Lo normal de su liga: el mismo cálculo con dos equipos promedio de esa liga.
   - En la Champions (9-dic-26): la liga de cada uno y su Champions, aparte (ver CROSS_LEAGUES).
   - El más firme: de lo que sale FIRM_MIN de cada 100 o más (y no más de FIRM_MAX, que ya no paga nada), donde
@@ -99,6 +100,17 @@ EUROPE_K, EUROPE_AVG = 4, 1.4            # lo de Europa con 4 partidos "normales
 DOMESTIC_MIN = 5                         # su liga: la que más jugó en el año, con 5 partidos o más
 # los 9 de Champions del 9-dic salieron con la forma de antes (revuelta): se cuentan aparte
 OLD_CROSS_UNTIL = "2026-12-10"
+# Las tarjetas con el estilo (10-dic-26, v2.26.0). El dueño eligió (1a) meter el estilo en los córners y las
+# tarjetas de «Por lógica» para medir si le gana a las casas sin tocar el 🎯. Prueba limpia en 18 mil partidos
+# (todo con lo anterior al partido, aprende en una época y se prueba en la otra, y al revés): en tarjetas las
+# faltas de los dos y la posesión del visitante mejoran el cálculo en las dos direcciones; en córners no (en
+# una época mejora y en la otra empeora), así que los córners quedan como estaban. Coeficientes por z del perfil
+# de team_style (src/features/espn_style.py), ya pasados a su escala: en faltas, presión y posesión el z del
+# estudio es 0.86, 0.63 y 0.80 veces el del perfil. El factor va topado a ±10%: en la historia, del 5 al 95 por
+# ciento de los partidos queda entre 0.93 y 1.07.
+CARDS_STYLE = {"home": {"fouls": 0.0198, "ppda": 0.0028, "possession": 0.0034},
+               "away": {"fouls": 0.0219, "ppda": 0.0023, "possession": 0.0206}}
+STYLE_CAP = (0.90, 1.10)
 
 DDL = """
     CREATE TABLE IF NOT EXISTS logic_picks (
@@ -295,6 +307,21 @@ def prop_markets(prop: str, mu: float, league_mu: float, extra_line=None) -> dic
 PROP_WORDS = {"corners": ("Córners", "córners"), "cards": ("Tarjetas", "tarjetas")}
 
 
+def style_factor(prop: str, home: dict | None, away: dict | None) -> float | None:
+    """Cuánto mueve el estilo las tarjetas esperadas (1.05 = 5% más), con los z de team_style de los dos; None
+    si no es tarjetas o falta el perfil de alguno."""
+    if prop != "cards" or not home or not away:
+        return None
+    eta = 0.0
+    for side, t in (("home", home), ("away", away)):
+        for m, b in CARDS_STYLE[side].items():
+            z = _num(t.get(f"z_{m}"))
+            if z is None:
+                return None
+            eta += b * max(-3.0, min(3.0, z))
+    return max(STYLE_CAP[0], min(STYLE_CAP[1], math.exp(eta)))
+
+
 def market_label(market: str, home: str, away: str) -> tuple:
     """(texto, familia) de un mercado, con los nombres de los equipos."""
     fixed = {"home_win": (f"Gana {home}", "Ganador"), "away_win": (f"Gana {away}", "Ganador"),
@@ -484,6 +511,10 @@ def reason_text(pick: dict, f: dict) -> str:
                              f"(sus últimos {t[2]})")
         if p.get("mu") is not None:
             parts.append(f"se esperan {_g(p['mu'])} {name}; en su liga lo normal es {_g(p['league_mu'])}")
+        sf = p.get("style")
+        if sf is not None and abs(sf - 1) >= 0.03:
+            parts.append(f"por cómo juegan (las faltas que hacen y cuánto tiene la pelota el visitante) las "
+                         f"tarjetas {'suben' if sf > 1 else 'bajan'} {abs(round((sf - 1) * 100))} de cada 100")
         if h2h.get(f"{prop}_n", 0) >= H2H_MIN and h2h.get(prop) is not None:
             rival = " (rivalidad)" if prop == "cards" and h2h[prop] > (p.get("league_mu") or 99) + 0.5 else ""
             parts.append(f"entre ellos salen {_g(h2h[prop])} {name} por partido en {h2h[f'{prop}_n']} "
@@ -497,11 +528,13 @@ def _r(x, k=4):
 
 
 def evaluate_match(r: dict, u, names: tuple, venue: dict, league_goals: dict, props: dict | None,
-                   h2h: dict | None, ratio=None, keys: tuple | None = None, cross: dict | None = None) -> dict | None:
+                   h2h: dict | None, ratio=None, keys: tuple | None = None, cross: dict | None = None,
+                   styles: dict | None = None) -> dict | None:
     """El pick por lógica de un partido. r: fila de model_vs_sharp (el modelo crudo); u: upcoming_matches;
     names: (local, visitante) para mostrar; venue: {(equipo, de local): {...}}; league_goals: {liga: (local,
     visitante)}; props: {prop: {"mu", "league_mu", "home", "away"}}; keys: (local, visitante) normalizados;
-    cross: en la Champions, {equipo: {"league", "lg", "home", "away", "europe"}} de cross_index (None: como antes)."""
+    cross: en la Champions, {equipo: {"league", "lg", "home", "away", "europe"}} de cross_index (None: como antes);
+    styles: {equipo: fila de team_style} (v2.26.0: las tarjetas con el estilo; None: como antes)."""
     from src.models.side_bias import program_probs
     probs = program_probs(r, None)                       # 3a: el modelo SIN la corrección contra el mercado
     model = [probs["home_win"], probs["draw"], probs["away_win"]]
@@ -545,10 +578,16 @@ def evaluate_match(r: dict, u, names: tuple, venue: dict, league_goals: dict, pr
     pfacts = {}
     for prop, v in (props or {}).items():
         mu, wp = nudge(v["mu"], (h2h or {}).get(prop), (h2h or {}).get(f"{prop}_n", 0))
+        sf = style_factor(prop, (styles or {}).get(h), (styles or {}).get(a))
+        before = mu
+        if sf is not None:
+            mu *= sf
         line = _num(getattr(u, f"{prop}_line", None)) if u is not None else None
         pairs.update(prop_markets(prop, mu, v["league_mu"], line))
         pfacts[prop] = {"mu": round(mu, 2), "league_mu": round(v["league_mu"], 2), "h2h_w": round(wp, 3),
-                        "home": v.get("home"), "away": v.get("away")}
+                        "home": v.get("home"), "away": v.get("away"),
+                        # para medir (1a): cuánto movió el estilo y lo que salía sin él
+                        "style": round(sf, 3) if sf is not None else None, "mu_no_style": round(before, 2)}
     markets = [{"market": k, "logic": p, "base": b, "odds": (casas.get(k) or {}).get("odds")}
                for k, (p, b) in pairs.items()]
     pick = firmest(markets)
@@ -576,7 +615,8 @@ def evaluate_match(r: dict, u, names: tuple, venue: dict, league_goals: dict, pr
 
 
 def build_logic(mvs: pd.DataFrame, upcoming: pd.DataFrame, venue: dict, league_goals: dict, props_for=None,
-                pairs: list | None = None, ratio=None, normalize=None, names=None, cross: dict | None = None) -> list:
+                pairs: list | None = None, ratio=None, normalize=None, names=None, cross: dict | None = None,
+                styles: dict | None = None) -> list:
     """Función pura: el pick por lógica de cada partido de model_vs_sharp (su fila más reciente, sin el
     horario viejo de un reprogramado) con la última fila de upcoming_matches. props_for(home, away, league,
     kickoff) → {prop: {"mu", "league_mu", "home", "away"}}; pairs: pair_history.load_pairs(..., props=True)."""
@@ -598,7 +638,7 @@ def build_logic(mvs: pd.DataFrame, upcoming: pd.DataFrame, venue: dict, league_g
         props = props_for(h, a, r.get("league"), r["match_date"]) if props_for else None
         h2h = h2h_facts(pairs or [], h, a, r["match_date"])
         try:
-            got = evaluate_match(r, u, shown, venue, league_goals, props, h2h, ratio, (h, a), cross)
+            got = evaluate_match(r, u, shown, venue, league_goals, props, h2h, ratio, (h, a), cross, styles)
         except Exception as e:                  # un partido raro no tumba a los demás
             log.warning(f"⚠️  Por lógica: {r['match']} sin pick ({type(e).__name__}: {str(e)[:120]})")
             continue
@@ -792,6 +832,20 @@ def _props_for(engine, teams: list, kickoffs: list):
     return fn
 
 
+_STYLE_SQL = "SELECT team, labels, z_fouls, z_ppda, z_possession FROM team_style WHERE team = ANY(:teams)"
+
+
+def _styles_for(engine, teams: list) -> dict | None:
+    """{equipo: fila de team_style} (v2.26.0). None si la tabla no existe todavía o no se pudo leer: las
+    tarjetas salen como antes."""
+    try:
+        df = pd.read_sql(text(_STYLE_SQL), engine, params={"teams": list(teams)})
+    except Exception as e:
+        log.warning(f"⚠️  Por lógica: sin el estilo de los equipos ({type(e).__name__})")
+        return None
+    return {r["team"]: r for r in df.to_dict("records")}
+
+
 def _ensure(conn) -> None:
     conn.execute(text(DDL))
 
@@ -835,16 +889,21 @@ def snapshot_logic(hours: int = SNAPSHOT_HOURS, engine=None) -> int:
         keys = {PP._row_key(r, normalize_team) for r in mvs.to_dict("records")}
         pairs = load_pairs(engine, [tuple(k.split(" vs ", 1)) for k in keys], props=True)
         cross = _cross_for(engine, mvs, lg, normalize_team)
-        rows = build_logic(mvs, up, venue, lg, props_for, pairs, PP._ratio(engine), normalize_team, cross=cross)
+        styles = _styles_for(engine, teams)
+        rows = build_logic(mvs, up, venue, lg, props_for, pairs, PP._ratio(engine), normalize_team, cross=cross,
+                           styles=styles)
         now = pd.Timestamp.now(tz="UTC")
         early = PP.started_early(engine, normalize_team, now)
         frozen = [r for r in rows if PP._row_key(r, normalize_team) in early]
         rows = [r for r in rows if PP._row_key(r, normalize_team) not in early]
         if not rows:
             return 0
+        from src.models import style_watch as SW
+        tags = SW.tag_rows(rows, styles, lambda r: PP._row_key(r, normalize_team))
         with engine.begin() as conn:
             _ensure(conn)
             _upsert(conn, rows)
+            SW.save_tags(conn, tags)          # el estilo de antes del partido, para la vigilancia (v2.26.0)
     except Exception as e:
         log.error(f"❌ Picks por lógica no guardados: {type(e).__name__}: {str(e)[:200]}")
         return 0

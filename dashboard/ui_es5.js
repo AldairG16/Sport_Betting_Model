@@ -1264,8 +1264,11 @@ function gkProp(f, prop, name){
   if (!p) return '';
   var team = function(n, t, verb){ return t ? esc(n) + ' ' + verb + ' ' + t[0].toFixed(1) + ' y ' + (prop === 'corners' ? 'le sacan ' : 'su rival ve ') + t[1].toFixed(1) : ''; };
   var who = [team(f.home, p.home, prop === 'corners' ? 'saca' : 've'), team(f.away, p.away, prop === 'corners' ? 'saca' : 've')];
+  // v2.26.0: las tarjetas con el estilo (faltas de los dos y posesión del visitante), con lo que salía sin él
+  var st = p.style !== null && p.style !== undefined && Math.abs(p.style - 1) >= 0.005 && p.mu_no_style !== undefined ?
+           ' · por cómo juegan ' + (p.style > 1 ? 'sube ' : 'baja ') + Math.round(Math.abs(p.style - 1) * 100) + '% (sin eso, ' + p.mu_no_style.toFixed(1) + ')' : '';
   return '<div>' + (prop === 'corners' ? '⛳' : '🟨') + ' <b>' + name + '</b>: se esperan ' + p.mu.toFixed(1) + ' (lo normal en su liga ' +
-         p.league_mu.toFixed(1) + ')' + (who[0] || who[1] ? ' · ' + who.join(' · ') + ' por partido' : '') + '</div>';
+         p.league_mu.toFixed(1) + ')' + st + (who[0] || who[1] ? ' · ' + who.join(' · ') + ' por partido' : '') + '</div>';
 }
 function logicDetailHtml(d, pick){
   var f = d.facts || {}, g = f.goals || {}, v = f.venue || {}, b = f.h2h, eu = f.europe, h = '<div class="small" style="margin-top:6px">', i;

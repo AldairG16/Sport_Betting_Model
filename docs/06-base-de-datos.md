@@ -30,6 +30,7 @@ primera vez que las usa.
 | `live_scores` | ~2 mil | El marcador de ESPN de los partidos de hoy (en juego, terminados y pospuestos) |
 | `espn_kickoffs` | ~160 | La hora de inicio según ESPN (fija el pick al empezar) |
 | `espn_matches`, `espn_teams` | ~1,500 / ~400 | Historia de copas, Europa y amistosos de ESPN |
+| `style_snapshots` | Desde v2.26.0: las etiquetas de estilo de los dos equipos de cada partido analizado, guardadas antes de que empiece (las escribe el snapshot de «Por lógica»; un partido empezado no se toca). Las lee la vigilancia del choque de estilos (`style_watch.py`) |
 | `espn_style`, `team_style` | ~22,000 / ~700 | Desde v2.25.0: los números de estilo de cada partido (ESPN, jul-2023 en adelante; ~8 MB) y el perfil de cada equipo que rehace el evening con los últimos 300 días (`src/features/espn_style.py`) |
 | `lineups` | 5,400 | El once de cada equipo por partido (ESPN): titulares, goles, nombres y, desde v2.17.0, el puesto de cada titular (`positions`: G, CD, LB, M, F…) |
 | `kalshi_history` | 70 mil | Probabilidades de Kalshi (segunda referencia sin margen) |

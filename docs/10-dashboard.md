@@ -4,7 +4,7 @@
 
 Un `.exe` que corre en la PC del dueño y se abre en el navegador: **http://127.0.0.1:5050**. Es
 `dashboard/app.py` (Flask) con `dashboard/ui_es5.js`; lee la base (no escribe, salvo su consumo y el
-respaldo). Versión en `VERSION` (2.25.0 en diciembre de 2026).
+respaldo). Versión en `VERSION` (2.26.0 en diciembre de 2026).
 
 **Pestañas** (5 desde v2.23.0, 8-dic-26: se agregó Por lógica; 4 desde v2.20.0, 30-nov-26; antes eran 8). El dueño: "tenemos demasiadas pestañas, busca unirlas,
 compara cuáles se pueden unir y hazlo". Los nombres viejos (guardados en el navegador o en el enlace: `#dias`,
@@ -349,6 +349,8 @@ lógica" y eligió 1a, todos los mercados, 3a, 4a y 5a (la regla, en [08](08-pic
   menos"). Los 9 de Champions del 9-dic, con la forma de antes, salen "(forma de antes)" en lo cobrado y no
   cuentan arriba: debajo del veredicto, "Aparte: 9 de Champions hasta el 9 de diciembre …". Van en la misma
   consulta (`_LOGIC_FAMILY_SQL` agrupa también por `old`), sin otra lectura.
+- **Tarjetas con el estilo (v2.26.0, 10-dic-26):** en el detalle, la línea 🟨 dice "por cómo juegan sube 6% (sin
+  eso, 4.3)" cuando las faltas y la posesión de `team_style` mueven las tarjetas esperadas ([08](08-picks-y-parlays.md)).
 - **En Resultados (v2.24.0, 9-dic-26).** El dueño: "necesito ver en el dashboard los resultados de los partidos
   por lógica, necesito visibilidad con gráficas así como el otro". Resultados tiene un cuarto botón, **🧠 Por
   lógica**, con todo lo que tienen los del programa (la tendencia de 7 días, "¿Y si hubiéramos apostado más?", un
