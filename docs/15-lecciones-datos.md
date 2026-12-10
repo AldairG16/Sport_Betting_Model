@@ -4,6 +4,15 @@ Cada punto es un error que ya pasó en producción con los datos de entrada (foo
 
 <!-- detalle movido de OPERACION.md -->
 
+**Un promedio de región esconde el error de una liga (10-dic-2026).** La corrección de goles se
+aprendía por región: América −3.3 pt en más de 2.5. Adentro, Brasil iba a −7.0, Argentina a −5.5
+y Liga MX a −0.9; en Europa, la Eredivisie a +4.4 con una corrección de −1.6. La auditoría medía
+lo que quedaba por región y salía limpia, mientras Argentina mandaba 17 de 19 picks de goles al
+"menos". Ahora los goles se aprenden también por liga (`side_bias._learn_leagues`,
+[09](09-aprendizaje.md)), y el chequeo "Sesgo del modelo" mide lo que queda en cada liga
+([12](12-auditoria-y-chequeos.md)). Lección: una corrección agrupada se audita al nivel donde se
+usa (aquí, el partido de cada liga), no solo al nivel donde se aprende.
+
 **La medianoche de `matches.date` mete el partido en su propio historial (7-dic-2026).** `matches.date` es una
 fecha (la medianoche del día del partido), no la hora. Un filtro "lo jugado antes de la hora del partido"
 (`date < kickoff`, o `kickoff − 2 h`) deja pasar ese mismo partido en cuanto tiene marcador. En el estudio de

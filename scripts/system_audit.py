@@ -116,7 +116,9 @@ def bias_problems(residuals: list, state: dict | None, now: pd.Timestamp | None 
         if r["n"] < RESIDUAL_MIN_N or not r["se"]:
             continue
         if abs(r["mean"]) > RESIDUAL_MAX and abs(r["mean"]) / r["se"] > RESIDUAL_T:
-            out.append(f"Sesgo {names.get(r['market'], r['market'])} ({r['scope']}): queda "
+            from src.models.side_bias import league_label
+            scope = league_label(r["scope"]) if str(r["scope"]).startswith("soccer_") else r["scope"]
+            out.append(f"Sesgo {names.get(r['market'], r['market'])} ({scope}): queda "
                        f"{r['mean'] * 100:+.1f} ±{r['se'] * 100:.1f} pt después de corregir (n={r['n']})")
     return out
 
