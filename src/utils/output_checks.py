@@ -1439,6 +1439,29 @@ def run_output_checks(engine=None, normalize=None, days: int = 3) -> list:
         if "does not exist" not in str(e):
             problems.append(f"Picks por lógica de Champions: no se pudo revisar ({type(e).__name__})")
 
+    # 28) los picks castigados (v2.27.0, 10-dic-26, pick_punish): la marca de cada pick por jugar cuadra con
+    #     la lista de castigados guardada en la misma corrida, y ningún 🎯 sale castigado. Si no cuadra, un
+    #     castigado saldría en Próximos, Telegram y el dinero, o un pick normal se escondería
+    try:
+        from src.models import pick_punish as PUN
+        st28 = state(PUN.STATE_KEY)
+        if st28 and st28.get("updated"):
+            rows28 = q("""SELECT match, market, reason, punished FROM program_picks
+                          WHERE market IS NOT NULL AND result IS NULL
+                            AND match_date BETWEEN NOW() + INTERVAL '5 minutes' AND NOW() + INTERVAL '72 hours'
+                            AND picked_at >= CAST(:u AS timestamptz) - INTERVAL '1 minute'""",
+                       u=st28["updated"]).to_dict("records")
+            bad = PUN.mismatches(rows28, st28.get("punished") or [])
+            hidden = sum(1 for r in rows28 if PUN.is_true(r.get("punished")))
+            seen.append(f"castigados ({hidden} de {len(rows28)} por jugar"
+                        + (f": {', '.join(PUN.type_name(k) for k in st28.get('punished') or [])}" if hidden else "") + ")")
+            if bad:
+                problems.append(f"Picks castigados: {len(bad)} no cuadran con la lista de castigados "
+                                f"({'; '.join(bad[:3])})")
+    except Exception as e:
+        if "does not exist" not in str(e):        # la columna nace con el primer pick de v2.27.0
+            problems.append(f"Picks castigados: no se pudo revisar ({type(e).__name__})")
+
     for p in problems:
         log.error(f"❌ Chequeo de salidas — {p}")
     if not problems:

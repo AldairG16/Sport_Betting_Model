@@ -61,8 +61,9 @@ def page(monkeypatch):
 
 def test_four_tabs_and_the_old_ones_lead_to_the_new(page):
     tabs = re.findall(r'data-tab="([a-z]+)"', page)
-    # v2.23.0 (8-dic-26): el dueño pidió una pestaña nueva, «Por lógica», junto al Parlay
-    assert tabs == ["proximos", "parlay", "logica", "resultados", "partidos"]
+    # v2.23.0 (8-dic-26): el dueño pidió una pestaña nueva, «Por lógica», junto al Parlay; v2.27.0 (10-dic-26),
+    # «Castigados», al final: los tipos de pick que pierden más de lo que ganan, aparte
+    assert tabs == ["proximos", "parlay", "logica", "resultados", "partidos", "castigados"]
     for old in ("dias", "ligas", "graficas", "anteriores", "equipos"):
         assert f'id="tab-{old}"' not in page
     assert "TAB_ALIAS = { dias: 'resultados', ligas: 'resultados', graficas: 'resultados', anteriores: 'partidos', equipos: 'partidos' }" in JS

@@ -126,6 +126,7 @@ function refreshAll(manual){
   else if (cur === 'resultados') { loadDays(true); loadResults(true); loadLeagues(true); if (manual && _chartsOpen) loadCharts(true); }
   else if (cur === 'parlay') loadParlay();
   else if (cur === 'logica') loadLogic();
+  else if (cur === 'castigados') loadPunished();
   refreshDone();
 }
 function refreshDone(){
@@ -146,7 +147,8 @@ function refreshDone(){
 // v2.20.0 (30-nov-26), el dueño: "tenemos demasiadas pestañas, busca unirlas": Resultados junta Por día,
 // Ganadas y perdidas, Por liga y Gráficas; Partidos junta Anteriores y Equipos
 // v2.23.0 (8-dic-26): Por lógica, los picks con los datos y la lógica de un especialista, solo para medir
-var TABS = ['proximos', 'parlay', 'logica', 'resultados', 'partidos'], _loaded = {};
+// v2.27.0 (10-dic-26): Castigados, los tipos de pick con más perdidas que ganadas, aparte y con su propio dinero
+var TABS = ['proximos', 'parlay', 'logica', 'resultados', 'partidos', 'castigados'], _loaded = {};
 var TAB_ALIAS = { dias: 'resultados', ligas: 'resultados', graficas: 'resultados', anteriores: 'partidos', equipos: 'partidos' };
 function tabName(n){ return TAB_ALIAS[n] || n; }
 function showTab(name){
@@ -162,6 +164,7 @@ function showTab(name){
   else if (name === 'parlay') loadParlay();
   else if (name === 'logica') loadLogic();
   else if (name === 'resultados') { loadDays(); loadResults(); loadLeagues(); }
+  else if (name === 'castigados') loadPunished();
 }
 (function(){
   var b = el('tabs').getElementsByTagName('button');
@@ -337,8 +340,8 @@ function upRow(m, i){
   var model = _sides(m, 'model'), pin = _sides(m, 'pin');
   var tip = 'Programa: ' + p100(model[0]) + ' / ' + p100(model[1]) + ' / ' + p100(model[2]) +
             '  ·  Pinnacle: ' + p100(pin[0]) + ' / ' + p100(pin[1]) + ' / ' + p100(pin[2]);
-  // v2.2: todos los partidos analizados tienen pick; 🎯 = pasa la regla
-  var pick = pk.label ? (pk.rule ? '🎯 ' : '') + famIcon(pk.family) + ' <b>' + esc(pk.label) + '</b>' +
+  // v2.2: todos los partidos analizados tienen pick; 🎯 = pasa la regla. v2.27.0: el castigado no se ve aquí
+  var pick = pk.punished ? punishedTag() : pk.label ? (pk.rule ? '🎯 ' : '') + famIcon(pk.family) + ' <b>' + esc(pk.label) + '</b>' +
              (pk.playdoit_us ? ' <span class="muted">' + esc(pk.playdoit_us) + '</span>' : '') + whyTag(pk) + formTag(pk) + markTag(pk) + lineupTag(pk, m.lineups_covered) :
              noPick(pk.reason);
   var tipPick = pk.label ? 'Qué tan probable lo ve: el programa ' + p100(pk.model) + ', las casas ' + p100(pk.market_prob) +
@@ -409,6 +412,11 @@ el('ufam').onchange = function(){ _upFam = this.value; renderUp(); };
 
 // Sin pick: el motivo a la vista, no solo al pasar el mouse (v2.4.1, 24-oct-26: los
 // partidos de la K-League se veían vacíos sin decir por qué)
+// Castigado (v2.27.0, 10-dic-26): el dueño, "se guardarán pero no saldrán en los partidos". Solo el aviso
+function punishedTag(){
+  return '<span class="muted" title="El tipo de este pick lleva más perdidas que ganadas: se guarda, se cobra y el programa aprende de él, ' +
+         'pero no sale aquí ni cuenta en el dinero">🚫 Pick castigado · <a style="cursor:pointer" onclick="event.stopPropagation();showTab(\'castigados\')">ver en Castigados</a></span>';
+}
 function noPick(reason){
   var r = String(reason || '');
   var txt = /poca historia/i.test(r) ? 'Sin análisis · pocos partidos de estos equipos para opinar' :
@@ -498,7 +506,8 @@ function pastRow(r, i){
   }
   var side = { home: 'Local', draw: 'Empate', away: 'Visitante' };
   var pickTxt = noPick('');
-  if (pk && pk.none) pickTxt = noPick(pk.reason);
+  if (pk && pk.punished) pickTxt = punishedTag();
+  else if (pk && pk.none) pickTxt = noPick(pk.reason);
   else if (pk) {
     var played = pk.result === 'win' || pk.result === 'loss' || pk.result === 'half_win' || pk.result === 'half_loss';
     pickTxt = '<span' + (pk.old_model ? ' style="opacity:.6"' : '') + ' title="' + esc(pk.label + ' · qué tan probable lo veía: el programa ' + p100(pk.model) + ', las casas ' + p100(pk.market) +
@@ -1364,6 +1373,67 @@ function loadLogic(){
     function(msg){ el('gknext').innerHTML = '<div class="muted">' + esc(msg) + '</div>'; });
 }
 
+// ── Castigados (v2.27.0, 10-dic-26) ──
+// El dueño: "que ya no aparezcan en los resultados principales si no que en el dashboard aparezcan en los
+// castigados, y que no afecte al dinero que se va ganando o perdiendo"
+var _pu = null;
+function puState(t){
+  if (t.punished) return '<span class="neg">🚫 Castigado</span>' + (t.since ? ' <span class="muted small">desde el ' + shortDate(mxday(t.since)) + '</span>' : '');
+  if (t.back) return '<span class="pos">✅ Regresó</span> <span class="muted small">el ' + shortDate(mxday(t.back)) + '</span>';
+  return '<span class="muted">Normal</span>';
+}
+function puResult(x){
+  if (x.result === 'pending') return '<span class="muted">⏳</span>';
+  var won = x.result === 'win' || x.result === 'half_win';
+  return (x.result === 'push' ? '↔' : won ? '✅' : '❌') + (x.provisional ? ' <span class="muted small">por cobrar</span>' :
+         x.profit !== null ? ' ' + _units(x.profit) : '');
+}
+function renderPunished(){
+  if (!_pu) return;
+  var i, h = '', r = _pu.record, n = _pu.punished.length;
+  el('purule').innerHTML = '<b>Cómo funciona:</b> un tipo de pick con ' + (_pu.min_picks || 10) + ' o más cobrados desde el ' +
+    shortDate(_pu.counted_since || '2026-10-22') + ' que lleva <b>más perdidas que ganadas</b> se castiga. Sus picks se siguen guardando y cobrando, ' +
+    'y el programa sigue aprendiendo de ellos, pero <b>no salen</b> en Próximos, Partidos, Resultados ni Telegram, y su dinero <b>no cuenta</b> en ' +
+    'ninguna otra parte: solo aquí. Cuando el tipo vuelve a tener tantas ganadas como perdidas, regresa solo. El 🎯 nunca se castiga.';
+  el('pukpis').innerHTML = kpi(n, n === 1 ? 'Tipo castigado' : 'Tipos castigados', n ? 'neg' : '') + kpi(r.n, 'Castigados ya cobrados') +
+    kpi(r.won, '✅ Ganados', 'pos') + kpi(r.lost, '❌ Perdidos', 'neg') + kpi(p100(r.hit), 'Acierto') +
+    kpi(money(r.units), 'Lo que habrían dejado apostando ' + stakeTxt() + ' a cada uno', r.units >= 0 ? 'pos' : 'neg');
+  for (i = 0; i < _pu.types.length; i++) {
+    var t = _pu.types[i];
+    h += '<tr' + (t.punished ? '' : ' class="few"') + '><td>' + esc(t.name) + '</td><td class="sc">' + t.won + '-' + t.lost + '</td><td>' +
+         p100(t.won + t.lost ? t.won / (t.won + t.lost) : null) + '</td><td>' + _units(t.units) + '</td><td>' + puState(t) + '</td></tr>';
+  }
+  el('putypes').innerHTML = h || '<tr><td colspan="5" class="muted">Todavía no hay récord: se arma con la primera corrida.</td></tr>';
+  h = '';
+  var last = '';
+  for (i = 0; i < _pu.upcoming.length; i++) {
+    var u = _pu.upcoming[i];
+    if (u.date !== last) { h += '<tr class="dh"><td colspan="4">' + dayLabel(u.date) + '</td></tr>'; last = u.date; }
+    h += '<tr><td class="nw">' + esc(u.time) + '</td><td>' + esc(u.match) + ' <span class="muted small">' + esc(u.league) + '</span></td><td>' +
+         famIcon(u.family) + ' ' + esc(u.type) + '</td><td class="nw">' + esc(u.odds_us || '—') + '</td></tr>';
+  }
+  el('puup').innerHTML = h || '<tr><td colspan="4" class="muted">No hay picks castigados por jugar.</td></tr>';
+  h = ''; last = '';
+  for (i = 0; i < _pu.played.length && i < 200; i++) {
+    var x = _pu.played[i];
+    if (x.date !== last) { h += '<tr class="dh"><td colspan="4">' + dayLabel(x.date) + '</td></tr>'; last = x.date; }
+    h += '<tr><td>' + esc(x.match) + ' <span class="muted small">' + esc(x.league) + '</span></td><td class="sc">' +
+         (x.score ? x.score[0] + ' - ' + x.score[1] : '—') + '</td><td>' + famIcon(x.family) + ' ' + esc(x.type) + '</td><td class="nw">' + puResult(x) + '</td></tr>';
+  }
+  el('puplayed').innerHTML = h || '<tr><td colspan="4" class="muted">Todavía no hay picks castigados jugados: los primeros salen con esta versión.</td></tr>';
+  h = '';
+  for (i = 0; i < _pu.changes.length; i++) {
+    var c = _pu.changes[i];
+    h += '<div class="small">' + shortDate(mxday(c.at)) + ' · ' + esc(c.name) + ' ' + (c.what === 'castigado' ? '<span class="neg">se castigó</span>' : '<span class="pos">regresó</span>') +
+         ' <span class="muted">(' + c.won + '-' + c.lost + ')</span></div>';
+  }
+  el('puchanges').innerHTML = h || '<div class="muted small">Sin cambios todavía.</div>';
+}
+function loadPunished(){
+  getJSON('/api/board/punished', function(d){ _pu = d; renderPunished(); },
+    function(msg){ el('putypes').innerHTML = '<tr><td colspan="5" class="muted">' + esc(msg) + '</td></tr>'; });
+}
+
 // ── Equipos ──
 var _teams = [], _charts = {};
 function chart(id, cfg){
@@ -1513,6 +1583,7 @@ function setStake(v){
   if (_px) renderParlay();
   if (_pm) renderOther();
   if (_gk) renderLogic();
+  if (_pu) renderPunished();
   if (_chartsData && _chartsOpen) renderCharts();
 }
 (function(){

@@ -21,6 +21,7 @@ import pandas as pd
 
 from dashboard.display import league_name, match_name
 from src.models.program_picks import fair_1x2
+from src.models.pick_punish import is_true
 from src.utils.min_odds import fmt_american, min_american, to_american
 
 # Desde aquí el modelo corregido (PR #44: xG de Understat y peso de Dixon-Coles)
@@ -104,6 +105,8 @@ def saved_pick(p) -> dict:
     reason = p.get("reason") if isinstance(p.get("reason"), str) else ""
     if not (isinstance(p.get("market"), str) and p.get("market")):
         return {"label": "", "reason": reason}
+    if is_true(p.get("punished")):    # castigado (v2.27.0, el dueño: "no saldrán en los partidos"): solo el aviso
+        return {"label": "", "reason": "", "punished": True}
     po = _num(p.get("playdoit_odds"))
     lineup = p.get("lineup") if isinstance(p.get("lineup"), str) else None    # None: aún sin alineación (v2.5.0)
     note = p.get("star_note") if isinstance(p.get("star_note"), str) else ""    # por qué no es 🎯 (6-nov-26)

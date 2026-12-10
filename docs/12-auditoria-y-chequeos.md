@@ -11,13 +11,13 @@ Hay cuatro capas:
 | Capa | Cuándo | Qué revisa |
 |---|---|---|
 | **Watchdog** (`scripts/watchdog.py`) | 4 veces al día | Que la base conteste (y por qué no), que las cuotas estén al día, que cada corrida corra a su ritmo (`pipeline_runs`), el latido del analista |
-| **Chequeo de salidas** (`src/utils/output_checks.py`) | Cada noche (evening) | Lo que sale: 27 chequeos, abajo |
+| **Chequeo de salidas** (`src/utils/output_checks.py`) | Cada noche (evening) | Lo que sale: 28 chequeos, abajo |
 | **Auditoría del sistema** (`scripts/system_audit.py`) | Cada lunes (weekly) y a mano | 12 secciones, abajo |
 | **Auditoría semanal de sanidad** (`scripts/weekly_sanity_audit.py`) | Cada lunes | Repetidos, xG, calibración rodante, apuestas dobles, liquidación atorada, integridad numérica |
 
 Además, cada corrida avisa sus **errores tolerados** (los que no la tumbaron) y guarda lo que leyó de la base.
 
-### Los 27 chequeos de salidas
+### Los 28 chequeos de salidas
 
 | # | Qué revisa |
 |---|---|
@@ -48,6 +48,7 @@ Además, cada corrida avisa sus **errores tolerados** (los que no la tumbaron) y
 | 25 | Ningún partido sale en dos parlays con bono desde el 1-dic-26 (v2.21.0: West Ham y Hammarby iban en el de 3, el de 6 y el de 9 y tumbaron los tres). El 7-dic avisó de Ajax–Utrecht y Besiktas–Samsunspor en el de 9 y en el de 3 #4: `snapshot_parlays` leía solo 1 día de parlays guardados y el domingo ya no veía el de 9 del sábado; desde el 8-dic lee 3 (`STORED_DAYS`, [08](08-picks-y-parlays.md)) |
 | 26 | Cada partido con pick del programa en las próximas 48 h tiene su pick por lógica (v2.23.0, 8-dic-26; `missing_logic`): los dos salen del mismo análisis del morning y el evening; si falta, falló el paso "Picks por lógica". No revisa nada hasta que haya un pick por lógica guardado: el evening del día de la instalación cobra (y crea la tabla) antes de su primer pick, y sin esto todos habrían salido como faltantes (la misma lección que `h2h_watch`). El 14 (nada se rehace con el partido empezado) también revisa `logic_picks` |
 | 27 | Los picks por lógica de Champions de las próximas 48 h salieron con su liga y su Champions aparte (v2.23.1, 9-dic-26; `mixed_cross`): si la lectura de su liga falla, el pick sale igual pero revuelto, como antes (comparaba su liga contra los 3.7 goles de la Champions). Solo lee un sí o no por partido (`jsonb_typeof(facts -> 'europe')`), no el detalle |
+| 28 | Los picks castigados (v2.27.0, 10-dic-26; `pick_punish.mismatches`): la marca de cada pick por jugar que guardó la última corrida cuadra con la lista de castigados que guardó esa misma corrida (`model_state['pick_punish']`), y ningún 🎯 sale castigado. Si no cuadra, un castigado saldría en Próximos, Telegram y el dinero, o un pick normal se escondería |
 | 5 (ampliado el 13-nov) | También vigila `big_names` (los grandes de nombre y cómo vienen, que se refrescan a diario): con 9 días sin refrescarse, avisa |
 | 5 (ampliado el 11-nov) | Lo aprendido por el weekly incluye la vigilancia de los supuestos del 🎯 (`favourite_watch`): si deja de correr 9 días, avisa |
 | 5 (ampliado el 7-dic) | También `h2h_watch` (entre ellos, vigilado cada semana, v2.22.0): si deja de correr 9 días, avisa. Entró después del weekly del 7-dic y cada evening decía "'h2h_watch' no existe"; desde el 8-dic una clave nueva va en `WEEKLY_KEYS_SINCE` con el día que entró y no es alarma hasta 9 días después. Desde v2.26.0 también `style_watch` (el choque de estilos), que entró el 10-dic |

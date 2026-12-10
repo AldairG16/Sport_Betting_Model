@@ -555,7 +555,7 @@ def api_predictions():
     # dos, el más reciente: la clave es el partido sin la fecha
     picks = _q("""
         SELECT match, label, family, market, model_prob, market_prob, playdoit_odds, reason, lineup, star_note,
-               form_note, lineup_mark
+               form_note, lineup_mark, punished
         FROM program_picks WHERE match_date BETWEEN NOW() - INTERVAL '3 hours' AND NOW() + INTERVAL '3 days'
           AND result IS DISTINCT FROM 'stale'
         ORDER BY picked_at NULLS FIRST
@@ -691,7 +691,7 @@ def api_picks():
         SELECT match, match_date, league, display, label, model_prob, market_prob, lean, min_us,
                playdoit_odds, value, result, profit
         FROM program_picks
-        WHERE match_date >= NOW() - make_interval(days => :d) AND match_date < NOW()
+        WHERE match_date >= NOW() - make_interval(days => :d) AND match_date < NOW() AND punished IS NOT TRUE
         ORDER BY match_date DESC
     """, {"d": d})
     if df.empty:
@@ -797,7 +797,8 @@ def _market_view(home: str, away: str, when) -> dict:
     from types import SimpleNamespace
     u = SimpleNamespace(**{"pin_total_line": None, "pin_total_over_odds": None, "pin_total_under_odds": None,
                            "corners_line": None, "cards_line": None, **snap}) if snap else None
-    pk = _q("""SELECT market FROM program_picks WHERE match = :m
+    # el castigado (v2.27.0) no se marca como el pick del programa: no sale en los partidos
+    pk = _q("""SELECT market FROM program_picks WHERE match = :m AND punished IS NOT TRUE
                AND match_date BETWEEN CAST(:k AS timestamptz) - INTERVAL '3 hours' AND CAST(:k AS timestamptz) + INTERVAL '3 hours'
                ORDER BY picked_at DESC NULLS LAST LIMIT 1""", {"m": f"{home} vs {away}", "k": kick.to_pydatetime()})
     return {"markets": _pp.market_view(r, u, bias=_pp.load_bias()),
@@ -928,7 +929,7 @@ def _load_past_rows() -> list:
     mvs = _q("""SELECT match, match_date, p_home, p_draw, p_away, pin_home, pin_draw, pin_away, low_history
                 FROM model_vs_sharp WHERE match_date >= CAST(:s AS date) - 2 AND skipped_at IS NULL""", p)
     picks = _q("""SELECT match, match_date, league, label, family, market, reason, model_prob, market_prob, result,
-                         profit, source, playdoit_odds, star_note, form_note, lineup_mark
+                         profit, source, playdoit_odds, star_note, form_note, lineup_mark, punished
                   FROM program_picks WHERE match_date >= CAST(:s AS date) - 2""", p)
     bets = _q("""SELECT match, match_date, market, result, profit, stake FROM bets_history
                  WHERE match_date >= CAST(:s AS date) - 2""", p)
@@ -981,7 +982,8 @@ def _today_upcoming(now) -> list:
     from dashboard import board as _b
     start = pd.Timestamp(_b._mx_day(now), tz="UTC") + pd.Timedelta(hours=6)     # 00:00 de México
     up = _q("""SELECT match, match_date, league, label, reason FROM program_picks
-               WHERE match_date > :n AND match_date < :e AND market IS NOT NULL AND result IS NULL""",
+               WHERE match_date > :n AND match_date < :e AND market IS NOT NULL AND result IS NULL
+                 AND punished IS NOT TRUE""",
             {"n": now.to_pydatetime(), "e": (start + pd.Timedelta(days=1)).to_pydatetime()}, optional=True)
     upcoming = []
     for p in (up.to_dict("records") if up is not None and not up.empty else []):
@@ -993,6 +995,39 @@ def _today_upcoming(now) -> list:
                          "type": p.get("label"), "rule": not (p.get("reason") or ""),
                          "time": (when - pd.Timedelta(hours=6)).strftime("%H:%M")})
     return upcoming
+
+
+@app.route("/api/board/punished")
+def api_board_punished():
+    """Castigados (v2.27.0, 10-dic-26, el dueño: "que ya no aparezcan en los resultados principales si no que
+    en el dashboard aparezcan en los castigados, y que no afecte al dinero"): cada tipo de pick con su récord
+    (model_state['pick_punish'], lo guarda el pipeline con los picks), los castigados por jugar y los ya
+    jugados con su propio dinero. Tres lecturas chicas y las filas de Partidos que ya están en la copia."""
+    from dashboard import board as _b
+    from src.models.pick_punish import STATE_KEY
+    from src.utils.min_odds import fmt_american, to_american
+    now = pd.Timestamp.now(tz="UTC")
+    st = _q("SELECT value FROM model_state WHERE key = :k", {"k": STATE_KEY}, optional=True)
+    state = None
+    if st is not None and not st.empty:
+        v = st.iloc[0]["value"]
+        state = _json.loads(v) if isinstance(v, str) else v
+    up = _q("""SELECT match, display, match_date, league, label, family, playdoit_odds FROM program_picks
+               WHERE punished IS TRUE AND result IS NULL AND match_date > :n ORDER BY match_date""",
+            {"n": now.to_pydatetime()}, optional=True)
+    if g.get("db_down"):
+        return _no_data()
+    upcoming = []
+    for p in (up.to_dict("records") if up is not None and not up.empty else []):
+        when = pd.Timestamp(p["match_date"])
+        when = when.tz_convert("UTC") if when.tzinfo else when.tz_localize("UTC")
+        odds = p.get("playdoit_odds")
+        upcoming.append({"match": p.get("display") or match_name(p["match"]), "league": league_name(p.get("league")),
+                         "date": (when - pd.Timedelta(hours=6)).strftime("%Y-%m-%d"),
+                         "time": (when - pd.Timedelta(hours=6)).strftime("%H:%M"), "type": p.get("label"),
+                         "family": p.get("family"),
+                         "odds_us": fmt_american(to_american(float(odds))) if odds and odds == odds else ""})
+    return jsonify({"ok": True, **_b.punished_board(_past_rows(), upcoming, state)})
 
 
 @app.route("/api/board/days")
@@ -1518,6 +1553,7 @@ PAGE = """<!DOCTYPE html>
   <button class="tab" data-tab="logica" title="Un pick por partido con los datos, la simulación y la lógica de un especialista, sin el mercado: solo para medir">Por lógica</button>
   <button class="tab" data-tab="resultados" title="Por día, la tendencia, por liga, por tipo de apuesta y las gráficas">Resultados</button>
   <button class="tab" data-tab="partidos" title="Los partidos jugados y la historia de cada equipo">Partidos</button>
+  <button class="tab" data-tab="castigados" title="Los tipos de pick con más perdidas que ganadas: se guardan y se miden aquí, aparte, sin contar en el dinero">Castigados</button>
 </div>
 
 <div class="pane" id="tab-proximos">
@@ -1642,6 +1678,21 @@ PAGE = """<!DOCTYPE html>
     <th title="Pick del programa">Pick</th><th title="Apuestas con dinero real" class="hide-sm">Apuesta</th></tr></thead>
     <tbody id="pastbody"><tr><td colspan="10" class="muted">Cargando…</td></tr></tbody></table></div>
   <button class="more" id="pmore" style="display:none">Ver más</button>
+</div>
+<div class="pane" id="tab-castigados">
+  <div class="small muted" id="purule" style="margin-bottom:8px"></div>
+  <div class="kpis" id="pukpis"></div>
+  <div class="day">Cada tipo de pick · desde el 22 oct</div>
+  <div class="tbl"><table><thead><tr><th>Tipo de pick</th><th title="Ganadas - perdidas">G-P</th><th>Acierto</th><th>Apostando <span class="stk">50</span></th><th>Estado</th></tr></thead>
+    <tbody id="putypes"><tr><td colspan="5" class="muted">Cargando…</td></tr></tbody></table></div>
+  <div class="day">Castigados por jugar</div>
+  <div class="tbl"><table><thead><tr><th>Hora</th><th>Partido</th><th>Pick castigado</th><th>Momio</th></tr></thead>
+    <tbody id="puup"></tbody></table></div>
+  <div class="day">Castigados ya jugados · su dinero no cuenta en ninguna otra parte</div>
+  <div class="tbl"><table><thead><tr><th>Partido</th><th></th><th>Pick castigado</th><th>Resultado</th></tr></thead>
+    <tbody id="puplayed"></tbody></table></div>
+  <div class="day">Entradas y salidas</div>
+  <div id="puchanges"></div>
 </div>
 <script src="/ui_es5.js?v=__V__"></script></body></html>""".replace("__HOW_TO_READ__", HOW_TO_READ)
 

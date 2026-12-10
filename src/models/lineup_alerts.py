@@ -457,6 +457,7 @@ def load_pick(conn, home: str, away: str, kickoff) -> dict | None:
         WHERE match = :m AND match_date BETWEEN CAST(:k AS timestamptz) - INTERVAL '3 hours'
                                             AND CAST(:k AS timestamptz) + INTERVAL '3 hours'
           AND result IS DISTINCT FROM 'stale'          -- no el horario viejo de un reprogramado
+          AND punished IS NOT TRUE                     -- castigado (v2.27.0): no sale en el aviso
         ORDER BY picked_at DESC NULLS LAST LIMIT 1
     """), {"m": f"{home} vs {away}".lower(), "k": kickoff}).mappings().first()
     return dict(r) if r else None

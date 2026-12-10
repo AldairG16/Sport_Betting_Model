@@ -42,7 +42,7 @@ primera vez que las usa.
 | Tabla | Qué guarda |
 |---|---|
 | `model_vs_sharp` | El análisis de cada partido: probabilidades del modelo y de Pinnacle, goles esperados, y si ya no vale (`skipped_at`, `skip_reason`) |
-| `program_picks` | El pick de cada partido (mercado, momio mínimo en PlayDoit, si es 🎯 y por qué no, el aviso de que un grande de nombre viene mal y la marca de las bajas que pesan, `lineup_mark`), su resultado y ganancia; el pick antes de la alineación y los cambios |
+| `program_picks` | El pick de cada partido (mercado, momio mínimo en PlayDoit, si es 🎯 y por qué no, el aviso de que un grande de nombre viene mal y la marca de las bajas que pesan, `lineup_mark`), su resultado y ganancia; el pick antes de la alineación y los cambios. Desde v2.27.0, `punished`: el pick sin 🎯 de un tipo castigado (se guarda y se cobra, pero solo se ve en Castigados; [08](08-picks-y-parlays.md)) |
 | `logic_picks` | Por lógica (v2.23.0, 8-dic-26): un pick por partido con los datos y la lógica, sin el mercado, solo para medir. `logic_prob` (la lógica), `base_prob` (lo normal de su liga), `casas_prob` y `playdoit_odds` (para comparar), `reason` (el porqué en palabras), `facts` (JSONB: cada mercado y los datos de cada equipo), resultado y ganancia. Se guarda en morning y evening y se cobra con los picks ([08](08-picks-y-parlays.md)) |
 | `program_parlays` | Los parlays del día y de cada horario, con sus piernas, bono y resultado. `rule`: 'bono' (los que se recomiendan), 'medir' (el gemelo de otros mercados, solo para medir, desde el 25-nov-26) y 'seguro' (la regla vieja, hasta el 6-nov) |
 | `shadow_bets` | Candidatas sombra: lo que el modelo propondría en cada mercado, con cuota, cierre y resultado. De aquí aprende |
@@ -57,7 +57,7 @@ primera vez que las usa.
 
 | Tabla | Qué guarda |
 |---|---|
-| `model_state` / `model_state_history` | Todo lo aprendido (peso del modelo, sesgo por lado, filtros, referencia Pinnacle, presupuesto de créditos, canal de Telegram, plan de Neon…) por clave, y su historia |
+| `model_state` / `model_state_history` | Todo lo aprendido (peso del modelo, sesgo por lado, filtros, referencia Pinnacle, presupuesto de créditos, canal de Telegram, plan de Neon…) por clave, y su historia. Desde v2.27.0, `pick_punish`: el récord de cada tipo de pick y los castigados (lo escribe el snapshot de picks; la historia, solo cuando entra o sale un tipo) |
 | `pipeline_runs` | Cada corrida: modo, duración, pasos fallidos y lo que leyó de la base (`rows_read`, `cells_read`, `bytes_read`, `awake_s`). La usan el watchdog y el presupuesto |
 | `anthropic_usage` | Gasto en Claude por llamada (presupuesto diario) |
 | `bets_history` | Las apuestas registradas hasta el 25-sep-26. **Congelada** desde el modo recolección |

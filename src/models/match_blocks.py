@@ -55,6 +55,7 @@ _SQL = """
            lineup_mark
     FROM program_picks
     WHERE match_date > :now AND match_date < :end AND result IS DISTINCT FROM 'stale'
+      AND punished IS NOT TRUE                   -- castigado (v2.27.0): no sale en los partidos
     ORDER BY match_date, display
 """
 _LINEUP_SQL = """

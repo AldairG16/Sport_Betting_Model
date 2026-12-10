@@ -8,7 +8,7 @@
 | **Momios** | Siempre americanos (+128 / -140) con `src/utils/min_odds.py` (`fmt_american`, `to_american`, `min_american`). Los decimales solo dentro del código y la base. Las reglas se dicen "apuesta si paga X o mejor" |
 | **Dinero** | "Apostando 50 a cada uno" (`telegram_reports.STAKE` y `STAKE` en `ui_es5.js`) |
 | **Motivos** | Cada partido dice su motivo concreto ("no hay favorito claro", "Arsenal paga muy poco (-667)"), no la regla |
-| **Picks** | Nunca se esconde un pick: los filtros solo marcan |
+| **Picks** | Nunca se esconde un pick: los filtros solo marcan. Excepción pedida por el dueño (v2.27.0, 10-dic-26): los tipos de pick con más perdidas que ganadas se apartan en la pestaña Castigados (se guardan, se cobran y se aprende de ellos, sin contar en el dinero) |
 | **Pasos manuales** | Ninguno. Nada que el dueño tenga que escribir, registrar o confirmar |
 | **Preguntas** | Cuando hay que decidir: preguntas numeradas en texto (1a/1b…), con datos y una recomendación, y se espera la respuesta. Sin ventanas de opciones |
 | **Honestidad** | Decir claro cuando no hay evidencia o algo no funciona. No celebrar rebanadas con suerte; juzgar por CLV o valor contra Pinnacle con z ≥ 3 |

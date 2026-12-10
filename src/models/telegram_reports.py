@@ -52,6 +52,7 @@ PICKS_SQL = """
     FROM program_picks
     WHERE match_date >= :a AND match_date < :b AND market IS NOT NULL
       AND result IS DISTINCT FROM 'stale'          -- el horario viejo de un reprogramado
+      AND punished IS NOT TRUE                     -- castigado (v2.27.0): no sale ni cuenta en el dinero
     ORDER BY match_date, display
 """
 PARLAYS_SQL = "SELECT * FROM program_parlays WHERE rule = 'bono' AND day >= :d0 AND day <= :d1"
@@ -420,7 +421,7 @@ def load_parlays(engine, d0, d1=None) -> list:
 SINCE_SQL = """
     SELECT market, reason, result, profit FROM program_picks
     WHERE match_date >= :s AND match_date < :n AND market IS NOT NULL AND reason IS NULL
-      AND result IN ('win', 'loss', 'push', 'half_win', 'half_loss')
+      AND result IN ('win', 'loss', 'push', 'half_win', 'half_loss') AND punished IS NOT TRUE
 """
 
 

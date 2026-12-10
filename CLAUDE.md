@@ -9,13 +9,15 @@ Cada día:
 
 1. Descarga las cuotas de los partidos de 19 ligas (The Odds API) y las compara con su propio modelo
    (Dixon-Coles + ensemble de Poisson, Elo, xG, entre-ellos y forma).
-2. Da **un pick por cada partido analizado** (nunca esconde uno) y marca con 🎯 los recomendados: hoy, un
+2. Da **un pick por cada partido analizado** (nunca esconde uno, salvo los castigados) y marca con 🎯 los recomendados: hoy, un
    favorito muy claro según Pinnacle (la casa más precisa) que PlayDoit paga a -500 o mejor, en una liga con
    pago anticipado (si gana menos de 70 de cada 100, solo cuando su momio llega al mínimo, con 1% de margen), o que gana 70 o
    más en otras 12 ligas de Europa y Asia. El ⭐ marca a los más firmes: un grande de su liga que viene
    ganando. Los demás picks son solo para seguir el partido.
    Aparte, la pestaña «Por lógica» da un pick por partido solo con los datos y la lógica de un especialista, sin
    el mercado, para medir si le gana a las casas (no cambia el 🎯 ni llega a Telegram).
+   Los tipos de pick sin 🎯 que llevan más perdidas que ganadas se castigan: se guardan, se cobran y el
+   programa aprende de ellos, pero solo se ven en la pestaña «Castigados» y su dinero no cuenta.
 3. Arma parlays, revisa las alineaciones antes de cada partido y fija el pick final.
 4. Avisa por Telegram (al dueño y a su canal «Dulopatia») y lo muestra en un dashboard en la PC del dueño.
 5. Cobra los resultados, mide contra el mercado y **aprende** de lo que junta (apuestas "sombra" y picks
