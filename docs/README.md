@@ -19,7 +19,7 @@ decisión.
 
 | # | Documento | Qué tiene |
 |---|---|---|
-| 07 | [El modelo](07-modelo.md) | Dixon-Coles, el ensemble, las features, xG, córners y tarjetas, alineaciones, fuerza de liga y calibración |
+| 07 | [El modelo](07-modelo.md) | Dixon-Coles, el ensemble, las features, xG, córners y tarjetas, alineaciones, fuerza de liga y calibración; lo medido y dejado fuera (entre ellos, estilo de juego y árbitro) |
 | 08 | [Picks y parlays](08-picks-y-parlays.md) | La regla del pick y del 🎯, `program_picks`, el parlay con bono, PlayDoit y cómo se cobra |
 | 09 | [Aprendizaje](09-aprendizaje.md) | Las apuestas sombra, el peso del modelo, el sesgo por lado, los filtros aprendidos, Pinnacle y el modo recolección |
 
@@ -27,7 +27,7 @@ decisión.
 
 | # | Documento | Qué tiene |
 |---|---|---|
-| 10 | [Dashboard](10-dashboard.md) | El `.exe` de la PC del dueño: las 5 pestañas (Por lógica desde v2.23.0, también en Resultados desde v2.24.0), cuánto se apuesta, supervisor, instalación y versiones |
+| 10 | [Dashboard](10-dashboard.md) | El `.exe` de la PC del dueño: las 5 pestañas (Por lógica desde v2.23.0, también en Resultados desde v2.24.0), el partido abierto (con «Cómo juegan» desde v2.25.0), cuánto se apuesta, supervisor, instalación y versiones |
 | 11 | [Telegram](11-telegram.md) | Los mensajes de la mañana, del día, de la noche y de la semana, los picks finales y el canal |
 
 ## Para trabajar en el programa

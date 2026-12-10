@@ -745,7 +745,19 @@ def api_match():
     angle = _md.goals_angle(detail, view["markets"])
     if angle:
         angle["evidence"] = _goals_evidence()
-    return jsonify({"ok": True, **detail, **view, "goals_angle": angle})
+    return jsonify({"ok": True, **detail, **view, "goals_angle": angle, "style": _team_styles(home, away)})
+
+
+def _team_styles(home: str, away: str) -> dict | None:
+    """Cómo juega cada uno (v2.25.0, 9-dic-26): el perfil de team_style (src/features/espn_style.py, lo rehace
+    el evening), dos filas. None si la tabla todavía no existe o ninguno tiene perfil."""
+    from dashboard.display import team_name
+    from src.features.espn_style import style_view
+    st = _q("SELECT * FROM team_style WHERE team IN (:h, :a)", {"h": home, "a": away}, optional=True)
+    if st.empty:
+        return None
+    by = {r["team"]: r for r in st.to_dict("records")}
+    return style_view(by.get(home), by.get(away), team_name(home), team_name(away))
 
 
 def _goals_evidence() -> dict | None:

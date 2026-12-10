@@ -4,7 +4,7 @@
 
 Un `.exe` que corre en la PC del dueño y se abre en el navegador: **http://127.0.0.1:5050**. Es
 `dashboard/app.py` (Flask) con `dashboard/ui_es5.js`; lee la base (no escribe, salvo su consumo y el
-respaldo). Versión en `VERSION` (2.24.0 en diciembre de 2026).
+respaldo). Versión en `VERSION` (2.25.0 en diciembre de 2026).
 
 **Pestañas** (5 desde v2.23.0, 8-dic-26: se agregó Por lógica; 4 desde v2.20.0, 30-nov-26; antes eran 8). El dueño: "tenemos demasiadas pestañas, busca unirlas,
 compara cuáles se pueden unir y hazlo". Los nombres viejos (guardados en el navegador o en el enlace: `#dias`,
@@ -275,6 +275,15 @@ apuesta, "quién ganó de los 2", y poder abrir el partido para ver sus últimos
     cambia (en 133 mil partidos, lo de entre ellos ya estaba en los momios). Solo cuenta lo jugado 36 h o más
     antes (`pair_history.GAP`): `matches.date` es la medianoche y un partido ya jugado se veía en su propio
     "entre ellos".
+  - **Cómo juegan (v2.25.0, 9-dic-26):** el estilo de cada uno con sus últimos 10 partidos con datos de ESPN,
+    comparado con los equipos de su liga (`_team_styles` lee 2 filas de `team_style`,
+    `src/features/espn_style.py`): etiquetas ("Juega a la posesión", "Presiona arriba", "Contragolpe", "Se
+    defiende atrás", "Balón largo", "Juega por las bandas"), los números (posesión, pases y cuántos buenos,
+    cuántos de sus pases son largos, centros, cuántos pases le deja dar al rival por cada balón que recupera,
+    despejes, tiros a favor y en contra, faltas, tarjetas) y en qué se diferencian, en palabras ("Arsenal tiene
+    más la pelota: 59% contra 44%"). Dice que es solo información: el pick no cambia (medido en 20 mil
+    partidos, [07](07-modelo.md)). Sin perfil (equipo nuevo o liga sin pases en ESPN), "sin datos de estilo
+    todavía"; sin perfil de los dos, la tarjeta no sale.
   - Un 0-0 en córners es un hueco de la fuente (Liga MX 2025) y se muestra "—". Liga MX,
     MLS, Brasil y Argentina no tienen córners ni tarjetas en `matches`.
 - Los partidos abiertos siguen abiertos después del auto-refresco.

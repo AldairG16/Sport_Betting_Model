@@ -8,7 +8,7 @@
 | **Neon** (PostgreSQL, plan gratis desde el 1-dic-26) | Todo el estado | Todo se detiene; el freno del presupuesto lo evita ([06](06-base-de-datos.md)) |
 | **Anthropic** (Claude) | El analista previo al partido, el resolvedor de apuestas sin dato y el revisor de capturas de PlayDoit | Esos tres no corren; el resto sí |
 | **Telegram** | Toda la salida al dueño y al canal | Una corrida que no logra mandar sale en rojo |
-| **ESPN** (gratis, sin clave) | Marcadores en vivo, alineaciones, tiros, córners y tarjetas, segundas divisiones | Se pierde el marcador provisional y las alineaciones; el pick sale sin ellas |
+| **ESPN** (gratis, sin clave) | Marcadores en vivo, alineaciones, tiros, córners y tarjetas, segundas divisiones; desde v2.25.0 el resumen de cada partido terminado (posesión, pases, balones largos, centros, despejes: `espn_style.py`, ~100-200 al día, 4 a la vez). No publica el árbitro | Se pierde el marcador provisional y las alineaciones; el pick sale sin ellas. Sin el resumen, la tarjeta «Cómo juegan» se queda con lo de ayer |
 | **football-data.co.uk** (gratis) | Historia de partidos, córners y tarjetas, momios históricos | La historia no se actualiza |
 | **Understat / FotMob** (gratis) | xG real y goleadores | Sigue el último xG (sirve 21 días) |
 | **TheSportsDB** (gratis) | Marcadores de la K-League | Esos partidos esperan resultado |

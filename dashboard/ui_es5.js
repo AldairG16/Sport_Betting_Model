@@ -283,9 +283,34 @@ function betweenHtml(d){
   }
   return h + '<br><span class="muted small">Es solo información: el pick no cambia por esto. En 133 mil partidos, lo que pasó entre ellos ya estaba en los momios de las casas.</span></div>';
 }
+// Cómo juegan (v2.25.0, 9-dic-26): el estilo de cada uno con sus últimos 10 partidos, comparado con su
+// liga (src/features/espn_style.py). Es información: medido en 20 mil partidos, el choque de estilos ya estaba
+// en los momios de goles y de ganador; en córners y tarjetas sí mueve el cálculo y se está midiendo.
+function nfix(v, k){ return v === null || v === undefined ? '—' : Number(v).toFixed(k || 0); }
+function styleSide(name, s){
+  if (!s) return '<div><b>' + esc(name) + '</b>: <span class="muted">sin datos de estilo todavía</span></div>';
+  var lab = s.labels && s.labels.length ? s.labels.join(' · ') : 'sin un estilo marcado en su liga';
+  return '<div><b>' + esc(name) + '</b>: ' + esc(lab) + '<br><span class="muted small">' +
+         'Posesión ' + nfix(s.possession) + '% · ' + nfix(s.passes) + ' pases (' + nfix(s.pass_acc) + '% buenos) · ' +
+         nfix(s.long_share) + '% de sus pases son largos · ' + nfix(s.crosses) + ' centros · le deja al rival ' + nfix(s.ppda) +
+         ' pases por cada balón que recupera · ' + nfix(s.clearances) + ' despejes · tiros: ' + nfix(s.shots) + ' a favor y ' +
+         nfix(s.shots_against) + ' en contra · ' + nfix(s.fouls) + ' faltas · ' + nfix(s.cards, 1) + ' tarjetas' +
+         ' <span title="Promedio de sus últimos ' + s.n + ' partidos con datos de ESPN">(últimos ' + s.n + ')</span></span></div>';
+}
+function styleHtml(d){
+  var st = d.style, i, v = [];
+  if (!st) return '';
+  var hn = (d.home && d.home.team) || 'Local', an = (d.away && d.away.team) || 'Visitante';
+  var h = '<div class="h2h"><b>♟️ Cómo juegan</b> <span class="muted">· sus últimos partidos, comparados con los de su liga</span>' +
+          styleSide(hn, st.home) + styleSide(an, st.away);
+  for (i = 0; i < (st.vs || []).length; i++) v.push(esc(st.vs[i]));
+  if (v.length) h += '<div style="margin-top:4px">' + v.join(' ') + '</div>';
+  return h + '<span class="muted small">Es solo información: el pick no cambia por esto. En 20 mil partidos, el choque de estilos ya ' +
+             'estaba en los momios de goles y de ganador de las casas.</span></div>';
+}
 function detailHtml(d){
   var h = '<div class="two">' + teamPanel(d.home) + teamPanel(d.away) + '</div>';
-  return h + betweenHtml(d) + goalsHtml(d) + marketsHtml(d);
+  return h + betweenHtml(d) + styleHtml(d) + goalsHtml(d) + marketsHtml(d);
 }
 function openDetail(id, key, date){
   var box = el(id), ck = key + '|' + date;

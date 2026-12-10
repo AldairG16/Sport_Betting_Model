@@ -784,6 +784,7 @@ def run_evening(logger: Logger):
     run_step(logger, "Fetch results (TheSportsDB)", step_fetch_results_tsdb)
     run_step(logger, "Córners y tarjetas (ESPN)", step_espn_finals)
     run_step(logger, "Tiros y córners (ESPN)", step_espn_stats)
+    run_step(logger, "Cómo juegan (ESPN)", step_espn_style, skip_at="ahorro")
     run_step(logger, "Partidos repetidos", step_merge_duplicates)
     run_step(logger, "Results",           step_results)
     run_step(logger, "Shadow results",    step_shadow_results)
@@ -1302,6 +1303,17 @@ def step_espn_stats():
     de liquidar, para que un pick de córners encuentre su dato."""
     from src.features.espn_stats import load_espn_stats
     load_espn_stats()
+
+
+def step_espn_style():
+    """Cómo juega cada equipo (9-dic-26, v2.25.0): posesión, pases, balones
+    largos, centros, presión y despejes de los partidos terminados de los
+    últimos 4 días y el perfil de cada equipo (src/features/espn_style.py).
+    Solo la tarjeta «Cómo juegan» del dashboard lo lee: el modelo y los picks
+    no, hasta que la medición diga si sirve. Opcional (se salta en modo
+    ahorro de la base)."""
+    from src.features.espn_style import refresh_styles
+    refresh_styles()
 
 
 def step_capture_lineups():

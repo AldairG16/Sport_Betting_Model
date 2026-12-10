@@ -35,6 +35,43 @@ En los 30 partidos de las 72 h siguientes cambiaba 2 picks para seguir y ningún
 `src/features/pair_history.py`) y se vigila cada semana (`h2h_watch.py`, [09](09-aprendizaje.md)).
 `h2h_stats.py` sigue para el analista de antes del partido y `retro_validate.py`.
 
+**Estilo de juego y árbitro: medidos, todavía fuera del modelo (9-dic-2026, v2.25.0).** El dueño, tras el Arsenal
+2-4 Real Madrid (el programa y la lógica dijeron «menos de 3.5 goles»): "el arsenal es un equipo que presiona muy
+arriba y el madrid con mourinho juega al contragolpe ... hay equipos que juegan a posesión, contragolpe,
+defensivos, pases largos". Eligió medir primero (1a), ver el estilo en el dashboard (2a), usarlo en el programa
+y en «Por lógica» si sirve (3c) y medir al árbitro (4a). Datos: el resumen de ESPN de 22,319 partidos de
+jul-2023 a dic-2026 (posesión, pases, balones largos, centros, entradas, intercepciones, despejes, faltas;
+`src/features/espn_style.py`), el estilo de cada equipo con sus 10 partidos anteriores comparado con su liga, y
+el momio de cierre (Pinnacle sin margen; desde ene-2026 el promedio de casas). Se aprendió con jul-2023 a
+jun-2025 y se confirmó con jul-2025 a hoy.
+- **Goles: el choque de estilos ya está en los momios.** Presión contra contragolpe (la idea del dueño, 1,367
+  partidos): más de 2.5 salió 53.8 y 55.3 de cada 100 contra 52.6 y 52.5 que esperaban las casas, dentro del
+  ruido; apostarlo dejaba −3.1% y 0.0%. Goles de más contra los que esperaban: +0.01 y +0.07 (todos los
+  partidos tienen +0.11 y +0.15 contra la λ implícita). Posesión contra posesión, contragolpe contra
+  contragolpe, presión contra presión, balón largo contra presión y por bandas contra el que se defiende atrás:
+  ninguno repite en las dos épocas. Un modelo con todo el estilo y sus cruces pierde contra el mercado en más de
+  2.5 (pérdida logarítmica 0.6743 contra 0.6711), ganador local y visita.
+- **Ganador: una pista, no una prueba.** Con un equipo de contragolpe en la cancha, el local gana menos de lo
+  que esperan las casas en las dos épocas: local que presiona contra visita de contragolpe −3.9 de cada 100
+  (676 partidos, z −2.2); local de contragolpe contra visita de posesión −4.5 (734, z −2.9). Se probaron 13
+  choques × 3 resultados: con tantas ideas, una z de −2.9 no alcanza para tocar el 🎯.
+- **Córners y tarjetas: el estilo sí mueve el cálculo.** Contra los promedios de los últimos 20 de cada equipo
+  y de la liga (como `props_fair`), sumar centros, posesión y tiros separa los partidos de más y menos córners
+  (los que el estilo sube salen 10.3 por partido; los que baja, 9.6; la base los veía casi iguales); faltas,
+  presión y posesión hacen lo mismo con las tarjetas (4.5 contra 3.9). Pérdida logarítmica −2.7876 → −2.7716 en
+  córners y −2.1582 → −2.1504 en tarjetas, en la época nunca vista. **No se pudo comparar con las casas**: no hay
+  momios de córners ni de tarjetas en la historia.
+- **Árbitro: cambia las tarjetas, no los goles.** football-data trae el árbitro solo de Inglaterra (Premier a
+  quinta) y Escocia, y solo después del partido: 42,392 partidos de 2012-13 a hoy. Con sus partidos anteriores
+  (lo que sacó contra lo que se esperaba por la liga y los dos equipos), en la época nunca vista (2022-23 a hoy,
+  14,736 partidos): los más estrictos sacan 4.33 tarjetas contra 3.74 esperadas y los más suaves 3.55 contra
+  3.71; más de 4.5 tarjetas sale 44 de cada 100 con los estrictos y 29 con los suaves. Mejora el cálculo
+  (Brier de más de 4.5: 0.2322 → 0.2295; Escocia 0.2313 → 0.2261). En goles no: más de 2.5 sale igual a lo
+  que dice el mercado con cualquier árbitro. Para usarlo falta saber el árbitro **antes** del partido: ni ESPN
+  ni TheSportsDB lo publican (vacío) y no hay fuente gratis conectada.
+- Lo que sí quedó: la tarjeta «Cómo juegan» del dashboard ([10](10-dashboard.md)), solo información. El modelo,
+  el 🎯, los parlays y «Por lógica» no lo leen.
+
 <!-- detalle movido de OPERACION.md -->
 
 **El modelo estuvo roto del 28-sep al 21-oct-2026 en las 5 grandes ligas y la Champions.**
