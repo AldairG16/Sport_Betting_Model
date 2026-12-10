@@ -1083,6 +1083,19 @@ def step_h2h_watch():
         send_message(alert_text(state, news))
 
 
+def step_style_watch():
+    """El choque de estilos, vigilado (src/models/style_watch.py, v2.26.0, 10-dic-26): si el local que presiona
+    contra un contragolpe, o el de contragolpe contra uno de posesión, empieza a ganar menos de lo que dicen las
+    casas y deja dinero, avisa por Telegram una vez. Solo mide: no cambia ningún pick."""
+    from src.models.style_watch import alert_text, changed, load_style_watch, run_style_watch
+    previous = load_style_watch()
+    state = run_style_watch(verbose=True)
+    news = changed(previous, state)
+    if news:
+        from scripts.notify_telegram import send_message
+        send_message(alert_text(state, news))
+
+
 def step_timing_learning():
     """¿A qué hora se sostiene la ventaja contra Pinnacle? Bloquea para dinero
     real el horario que pierde contra el cierre (src/models/timing_learner.py).
@@ -1378,6 +1391,7 @@ def run_weekly(logger: Logger):
     run_step(logger, "Filtros aprendidos",       step_filter_learning)
     run_step(logger, "Supuestos del 🎯 (favoritos)", step_favourite_watch, skip_at="esencial")
     run_step(logger, "Entre ellos (vigilancia)", step_h2h_watch, skip_at="esencial")
+    run_step(logger, "Choque de estilos (vigilancia)", step_style_watch, skip_at="esencial")
     run_step(logger, "Referencia Pinnacle",      step_sharp_reference)
     run_step(logger, "Horario de apuesta",       step_timing_learning)
     run_step(logger, "Refresh CLV cache",        step_refresh_clv_cache)   # Mejora #14

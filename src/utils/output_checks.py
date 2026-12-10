@@ -46,15 +46,16 @@ MAX_MISSING_RESULTS = 0.15
 MAX_XG_PER_MATCH = 4.0
 # favourite_watch (11-nov-26): los supuestos del 🎯, src/models/favourite_watch.py
 # h2h_watch (7-dic-26, v2.22.0): entre ellos vigilado, src/models/h2h_watch.py
+# style_watch (10-dic-26, v2.26.0): el choque de estilos vigilado, src/models/style_watch.py
 WEEKLY_KEYS = ("anchor_weights", "side_bias", "calibration_factors", "dc_params",
                "sharp_reference", "strategy_lab", "rule_evidence", "favourite_watch",
-               "big_names", "h2h_watch")   # diario (morning y evening): con 9 días sin refrescarse, algo se rompió
+               "big_names", "h2h_watch", "style_watch")   # diario (morning y evening): con 9 días sin refrescarse, algo se rompió
 WEEKLY_MAX_AGE_DAYS = 9
 # 8-dic-26: una clave nueva no existe hasta el primer weekly después de que
 # entra: 'h2h_watch' (v2.22.0) entró el lunes 7 después del weekly y cada
 # evening decía "no existe". Cada clave nueva va aquí con el día que entró:
 # sin ella, no es alarma hasta WEEKLY_MAX_AGE_DAYS días después.
-WEEKLY_KEYS_SINCE = {"h2h_watch": "2026-12-07"}
+WEEKLY_KEYS_SINCE = {"h2h_watch": "2026-12-07", "style_watch": "2026-12-10"}
 RESOLVED =("win", "loss", "push", "half_win", "half_loss")
 
 

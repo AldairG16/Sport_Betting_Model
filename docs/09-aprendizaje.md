@@ -22,6 +22,7 @@ porque las corridas de GitHub no guardan nada.
 | Filtros aprendidos | `filter_learner.py` | Qué regiones pausan el 🎯 (América desde el 3-nov; se quita solo cuando deje de perder). Desde el 6-nov no cambia ningún 🎯: América no tiene ligas con 🎯 |
 | Supuestos del 🎯 | `favourite_watch.py` | No decide nada: mide con todos los muy favoritos analizados (con pick o sin él) si siguen ganando más de lo que dice Pinnacle y cada cuánto paga el pago anticipado. Avisa si el veredicto cambia |
 | Entre ellos | `h2h_watch.py` | No decide nada: si alguna señal de los duelos entre los dos equipos empieza a ganarle a las casas. Avisa solo si una pasa a "a favor" |
+| Choque de estilos | `style_watch.py` | No decide nada: si el local que presiona contra un contragolpe, o el de contragolpe contra uno de posesión, gana menos de lo que dicen las casas, y si cuando los dos se meten atrás sale más empate o menos goles; con dinero. Avisa solo si una pasa a "a favor" (v2.26.0) |
 | Grandes de nombre | `big_names.py` | No decide nada: qué equipos son los grandes de su liga y cómo vienen. De ahí sale el aviso "viene mal" de cada pick; la vigilancia y el buscador lo miden |
 | Evidencia de reglas | `rule_evidence.py` | Si las reglas a mano tienen evidencia contra resultados reales |
 | Referencia Pinnacle | `sharp_reference.py` | Si hay ventaja real contra el cierre de Pinnacle |
@@ -421,6 +422,34 @@ más, [08](08-picks-y-parlays.md)); al precio promedio pierde. La maldición es 
   149 (64 contra 64; −554), cerrados 104 (49 contra 50; −299). Ninguna le gana a las casas.
 - El chequeo diario avisa si deja de correr (`WEEKLY_KEYS`, 9 días). Su primer weekly es el del 14-dic: hasta el
   16-dic no avisa que "no existe" (`WEEKLY_KEYS_SINCE`, 8-dic-26).
+
+### Choque de estilos, vigilado (`src/models/style_watch.py`, 10-dic-2026, v2.26.0)
+
+En 22 mil partidos el choque de estilos ya estaba en los momios de goles y de ganador ([07](07-modelo.md)), salvo
+una pista: con un equipo de contragolpe en la cancha, el local gana menos de lo que esperan las casas en las dos
+épocas. Con 13 choques × 3 resultados probados no alcanza para el 🎯; el dueño eligió (2a) vigilarla:
+
+| Señal | Qué se apuesta | En 2023-26: salió / decían las casas | Al momio promedio |
+|---|---|---|---|
+| Local que presiona contra visita de contragolpe | a que no gana el local | 47.2 / 43.3 (676) | −0.3 por cada 100 |
+| Local de contragolpe contra visita de posesión | a que no gana el local | 78.9 / 74.4 (734) | +0.5 |
+| Los dos se meten atrás | a empate | 30.3 / 27.7 (651) | +2.3 |
+| Los dos se meten atrás | a menos de 2.5 | 49.7 / 52.5 (364) | −11.0 |
+
+Las dos de "los dos se meten atrás" salieron de la búsqueda de lo que el mercado no ve ([07](07-modelo.md)): el
+empate fue la pista que más se pareció a algo (+2.4 y +2.7 en las dos épocas). El dueño: "puede ser empate o
+pocos goles"; se vigilan las dos aunque menos de 2.5 salió al revés en la segunda época (56.4 y 46.9 contra
+53.6 y 52.0).
+
+- **Las etiquetas de antes del partido:** el estilo cambia cada evening, así que el snapshot de «Por lógica»
+  (morning y evening) guarda las de los dos equipos en `style_snapshots` hasta que empieza el partido.
+- **Lo que mide el weekly** (paso "Choque de estilos (vigilancia)", después de "Entre ellos"): los partidos ya
+  jugados desde el 10-dic con etiquetas guardadas, Pinnacle de `model_vs_sharp` y el resultado de `matches`;
+  el momio promedio de "empate o visita", del empate o de menos de 2.5 de `odds_history` (menos de 2.5 contra
+  el mercado sin margen, `mkt_over25`). Mismo veredicto que entre ellos con z ≥ 2.50 (cuatro señales a la vez). Telegram solo cuando una pasa a "a favor"; el reporte semanal trae "♟️ CHOQUE DE ESTILOS
+  (solo se mide)". No toca ningún pick.
+- El chequeo diario avisa si deja de correr (`WEEKLY_KEYS`); su primer weekly es el del 14-dic
+  (`WEEKLY_KEYS_SINCE` = 10-dic).
 
 ### Los grandes de nombre que vienen mal (`src/models/big_names.py`, 13-nov-2026)
 
