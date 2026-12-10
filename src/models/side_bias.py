@@ -34,6 +34,24 @@ contra el mejor precio sin margen: los picks se iban al "menos" sin razón.
     que usan los picks (mkt_over25, mkt_btts en model_vs_sharp).
   - Todo lo que lee el modelo de model_vs_sharp (que lo guarda CRUDO) lo
     corrige con program_probs: picks, dashboard y el revisor de PlayDoit.
+
+Goles por liga (10-dic-26, el dueño: "corrige los goles por liga empezando por
+Argentina"). Medido el 10-dic, el modelo contra el mercado en más de 2.5 no
+es parejo dentro de una región: en América, Brasil −7.0 ±0.7 pt, Argentina
+−5.5 ±0.8, MLS −3.8 y Liga MX −0.9, con una sola corrección de −3.3; en Europa,
+Eredivisie +4.4 ±0.9 y Allsvenskan −6.3 ±1.2 contra −1.6. Lo de la región
+dejaba a Argentina y Brasil con el modelo bajo en goles (picks al "menos") y a
+la Eredivisie alto (picks al "más").
+  - Cada liga (solo goles: más de 2.5 y ambos anotan) se separa de lo de su
+    región en (su media − lo de la región)·n/(n + LEAGUE_SHRINK_N), con
+    n ≥ MIN_N_LEAGUE en sus últimos LEAGUE_WINDOW_DAYS días (en 21 días una
+    liga en liguilla junta muy pocos partidos); con menos conserva lo que ya
+    aprendió (una liga en pausa no pierde su corrección) o, si nunca la tuvo,
+    usa la de su región. Paso semanal ±MAX_STEP desde lo que se le venía
+    aplicando; tope GOAL_MAX_ABS.
+  - Walk-forward 26-oct..8-dic (1,022 partidos con marcador): Brier contra el
+    resultado real −0.00013 en los dos mercados (no se distingue del ruido en
+    6 semanas) y la distancia al mercado por liga baja de 5.5 a 5.3 pt.
 """
 
 import math
@@ -52,9 +70,12 @@ SHRINK_N = 60             # a n = 60 el dato pesa la mitad frente a 0
 MAX_ABS = 0.08            # tope del sesgo corregido por lado
 MAX_STEP = 0.03           # cambio máximo por semana
 GOALS = ("over25", "btts")  # mercados de goles con sesgo aprendido (su "no" es 1 − p)
-GOAL_MAX_ABS = 0.06       # tope en goles
+GOAL_MAX_ABS = 0.08       # tope en goles (10-dic-26: 0.06 cortaba a Brasil, −7 a −8 pt)
 MIN_N_REGION = 15         # partidos de una región para separarla de lo global
 REGION_SHRINK_N = 60      # a n = 60 la región pesa la mitad frente a lo global
+MIN_N_LEAGUE = 15         # partidos de una liga para separar sus goles de su región
+LEAGUE_SHRINK_N = 20      # a n = 20 la liga pesa la mitad frente a su región (walk-forward 10-dic)
+LEAGUE_WINDOW_DAYS = 63   # ventana de la liga: en 21 días Argentina (liguilla) tenía 15 partidos
 BIG5 = ("soccer_epl", "soccer_spain_la_liga", "soccer_germany_bundesliga",
         "soccer_italy_serie_a", "soccer_france_ligue_one")
 _AMERICA = ("usa_", "mexico", "brazil", "argentina", "conmebol", "concacaf")
@@ -126,10 +147,14 @@ def region_of(league) -> str:
 
 def bias_for(state: dict | None, league) -> dict:
     """El sesgo que se descuenta en un partido de `league`: el de su región
-    si ya se aprendió, si no el global."""
+    si ya se aprendió, si no el global; en goles, el de su liga si ya se
+    separó de su región (10-dic-26)."""
     st = state or {}
     reg = (st.get("regions") or {}).get(region_of(league)) or {}
-    return {k: float(reg.get(k, st.get(k)) or 0.0) for k in SIDES + GOALS if k in reg or k in st}
+    out = {k: float(reg.get(k, st.get(k)) or 0.0) for k in SIDES + GOALS if k in reg or k in st}
+    lg = (st.get("leagues") or {}).get(str(league or "")) or {}
+    out.update({m: float(lg[m]) for m in GOALS if lg.get(m) is not None})
+    return out
 
 
 def debias(model_probs: dict, bias: dict | None) -> tuple[dict, dict]:
@@ -269,7 +294,7 @@ def _mean_se(d: pd.Series) -> dict:
     return {"mean": round(float(d.mean()), 5), "se": None if se is None else round(se, 5), "n": int(len(d))}
 
 
-def learn(df: pd.DataFrame, previous: dict | None = None) -> dict:
+def learn(df: pd.DataFrame, previous: dict | None = None, league_df: pd.DataFrame | None = None) -> dict:
     """
     Sesgo medio (modelo − Pinnacle) por lado, encogido hacia 0 según n, con
     cambio semanal ≤ MAX_STEP y acotado a ±MAX_ABS (los dos topes se cumplen
@@ -281,6 +306,9 @@ def learn(df: pd.DataFrame, previous: dict | None = None) -> dict:
     (su media − la global)·n_r/(n_r + REGION_SHRINK_N), con n_r ≥ MIN_N_REGION
     (si no, lo global); su paso semanal parte de su valor anterior o, la
     primera vez, del global anterior (lo que se le venía aplicando).
+
+    Los goles por liga (_learn_leagues) se aprenden de `league_df` (la ventana
+    larga, LEAGUE_WINDOW_DAYS) o, sin ella, de `df`.
     """
     previous = previous or {}
     prev = {s: float(previous.get(s) or 0.0) for s in SIDES}
@@ -289,7 +317,7 @@ def learn(df: pd.DataFrame, previous: dict | None = None) -> dict:
     n = int(len(df))
     stats = {}
     if n < MIN_N:
-        keep = {k: previous[k] for k in GOALS + ("regions",) if k in previous}
+        keep = {k: previous[k] for k in GOALS + ("regions", "leagues") if k in previous}
         return {**prev, **keep, "n": n, "source": "prior" if not previous else "anterior",
                 "stats": stats, "updated_at": datetime.now(timezone.utc).isoformat()}
     target, means = {}, {}
@@ -339,15 +367,52 @@ def learn(df: pd.DataFrame, previous: dict | None = None) -> dict:
             tm = goal_target[m] + ((float(d.mean()) - means[m]) * wm if wm else 0.0)
             out[m] = _step(tm, float(rp.get(m, goals_prev[m])), GOAL_MAX_ABS)
         regions[r] = out
-    return {**new, "regions": regions, "n": n, "source": "datos", "stats": stats,
+    leagues = _learn_leagues(df if league_df is None else league_df, regions, goal_target, previous)
+    return {**new, "regions": regions, "leagues": leagues, "n": n, "source": "datos", "stats": stats,
             "policy": {"window_days": WINDOW_DAYS, "min_n": MIN_N, "shrink_n": SHRINK_N,
                        "max_abs": MAX_ABS, "max_step": MAX_STEP, "goal_max_abs": GOAL_MAX_ABS,
-                       "min_n_region": MIN_N_REGION, "region_shrink_n": REGION_SHRINK_N},
+                       "min_n_region": MIN_N_REGION, "region_shrink_n": REGION_SHRINK_N,
+                       "min_n_league": MIN_N_LEAGUE, "league_shrink_n": LEAGUE_SHRINK_N,
+                       "league_window_days": LEAGUE_WINDOW_DAYS},
             "updated_at": datetime.now(timezone.utc).isoformat()}
 
 
+def _learn_leagues(df: pd.DataFrame, regions: dict, goal_target: dict, previous: dict) -> dict:
+    """Goles por liga (10-dic-26): con MIN_N_LEAGUE partidos o más, la liga se
+    separa de lo de su región (ya aprendido esta semana) en
+    (su media − lo de la región)·n/(n + LEAGUE_SHRINK_N); su paso semanal parte
+    de lo que se le venía aplicando (bias_for de antes: su valor o, la primera
+    vez, el de su región). Con menos partidos conserva lo que ya aprendió (una
+    liga en pausa no lo pierde); si nunca lo tuvo, no entra y usa su región."""
+    prev_leagues = (previous or {}).get("leagues") or {}
+    col = df["league"].astype(str) if "league" in df.columns else pd.Series("", index=df.index)
+    present = {lg for lg in col.unique() if lg and lg not in ("None", "nan")}
+    out = {}
+    for lg in sorted(present | set(prev_leagues)):
+        g = df[col == lg]
+        reg = regions.get(region_of(lg)) or {}
+        before = bias_for(previous, lg)
+        kept = prev_leagues.get(lg) or {}
+        o = {"measured": {}}
+        for m in GOALS:
+            d = _diff(g, f"p_{m}", f"mkt_{m}")
+            o[f"n_{m}"] = int(len(d))
+            if len(d):
+                o["measured"][m] = round(float(d.mean()), 5)
+            if m in goal_target and m in reg and len(d) >= MIN_N_LEAGUE:
+                base = float(reg[m])
+                t = base + (float(d.mean()) - base) * len(d) / (len(d) + LEAGUE_SHRINK_N)
+                o[m] = _step(t, float(before.get(m, base)), GOAL_MAX_ABS)
+            elif kept.get(m) is not None:
+                o[m] = float(kept[m])
+        if any(m in o for m in GOALS):
+            out[lg] = o
+    return out
+
+
 def moved(state: dict | None, previous: dict | None) -> bool:
-    """La corrección cambió (global, de goles o de alguna región)."""
+    """La corrección cambió (global, de goles, de alguna región o de los goles
+    de alguna liga)."""
     st, pv = state or {}, previous or {}
     keys = SIDES + GOALS
 
@@ -356,8 +421,9 @@ def moved(state: dict | None, previous: dict | None) -> bool:
     if differ(st, pv):
         return True
     regions = set(st.get("regions") or {}) | set(pv.get("regions") or {})
-    return any(differ(bias_for(st, r_league), bias_for(pv, r_league))
-               for r_league in (_REGION_LEAGUE[r] for r in regions if r in _REGION_LEAGUE))
+    leagues = set(st.get("leagues") or {}) | set(pv.get("leagues") or {})
+    asked = [_REGION_LEAGUE[r] for r in regions if r in _REGION_LEAGUE] + sorted(leagues)
+    return any(differ(bias_for(st, lg), bias_for(pv, lg)) for lg in asked)
 
 
 # una liga de cada región, para preguntar por región con bias_for
@@ -442,8 +508,8 @@ def load_side_bias() -> dict:
     return load_state(STATE_KEY) or {}
 
 
-def read_pairs() -> pd.DataFrame:
-    """Modelo vs Pinnacle de la ventana reciente (crea la tabla si falta)."""
+def read_pairs(days: int = WINDOW_DAYS) -> pd.DataFrame:
+    """Modelo vs Pinnacle de los últimos `days` días (crea la tabla si falta)."""
     from config.database import engine
     with engine.begin() as conn:
         conn.execute(text(TABLE_SQL))
@@ -455,17 +521,27 @@ def read_pairs() -> pd.DataFrame:
     from config.settings import MODEL_SINCE
     return pd.read_sql(text(f"""
         SELECT * FROM model_vs_sharp
-        WHERE match_date >= NOW() - INTERVAL '{WINDOW_DAYS} days'
+        WHERE match_date >= NOW() - INTERVAL '{int(days)} days'
           AND match_date >= CAST(:since AS timestamptz) AND {LEARNABLE}
     """), engine, params={"since": MODEL_SINCE})
 
 
+def recent(df: pd.DataFrame, days: int = WINDOW_DAYS, now=None) -> pd.DataFrame:
+    """Las filas de los últimos `days` días (lo mismo que read_pairs(days))."""
+    if df is None or df.empty or "match_date" not in df.columns:
+        return df
+    now = pd.Timestamp.now(tz="UTC") if now is None else pd.Timestamp(now)
+    return df[pd.to_datetime(df["match_date"], utc=True) >= now - pd.Timedelta(days=days)]
+
+
 def run_side_bias(verbose: bool = True) -> dict:
-    """Paso semanal: aprende el sesgo por lado y lo guarda en model_state."""
+    """Paso semanal: aprende el sesgo por lado y lo guarda en model_state. Una
+    sola lectura, la de la ventana larga de las ligas; lo demás, sus últimos
+    WINDOW_DAYS días."""
     from src.utils.model_state import save_state
-    df = read_pairs()
+    long = read_pairs(max(WINDOW_DAYS, LEAGUE_WINDOW_DAYS))
     previous = load_side_bias()
-    state = learn(df, previous)
+    state = learn(recent(long), previous, league_df=long)
     save_state(STATE_KEY, state)
     if verbose:
         print(format_report(state, previous))
@@ -502,13 +578,33 @@ def format_report(state: dict, previous: dict | None = None, html: bool = False)
             fmt = (lambda k: f"{(g.get(k) or 0) * 100:+.1f}")
             lines.append(f"  {region_names[r]} (n={g.get('n', 0)}): {fmt('home')} / {fmt('draw')} / {fmt('away')}"
                          f" · {fmt('over25')} · {fmt('btts')} pt")
+    leagues = state.get("leagues") or {}
+    if leagues:
+        lines.append(f"Goles por liga (más de 2.5 · ambos anotan; últimos {LEAGUE_WINDOW_DAYS} días), "
+                     "corrección antes → ahora:")
+        for lg in sorted(leagues, key=league_label):
+            now, before = bias_for(state, lg), bias_for(prev, lg)
+            fmt = (lambda k: f"{(before.get(k) or 0) * 100:+.1f} → {(now.get(k) or 0) * 100:+.1f}")
+            lines.append(f"  {league_label(lg)} (n={leagues[lg].get('n_over25', 0)}): "
+                         f"{fmt('over25')} · {fmt('btts')} pt")
     return "\n".join(lines)
+
+
+def league_label(league) -> str:
+    """El nombre corto de la liga de Telegram (notify_telegram.LEAGUE_LABELS)."""
+    try:
+        from scripts.notify_telegram import LEAGUE_LABELS
+    except Exception:
+        LEAGUE_LABELS = {}
+    return LEAGUE_LABELS.get(str(league), str(league))
 
 
 def residuals(df: pd.DataFrame, state: dict | None) -> list:
     """El sesgo que queda DESPUÉS de la corrección (program_probs − referencia),
-    global y por región, de cada lado del 1X2, más de 2.5 y ambos anotan:
-    [{scope, market, mean, se, n}]. Lo vigila la auditoría del sistema."""
+    global y por región, de cada lado del 1X2, más de 2.5 y ambos anotan, y
+    por liga en goles (10-dic-26: el de Argentina quedaba escondido en el
+    promedio de América): [{scope, market, mean, se, n}]. Lo vigila la
+    auditoría del sistema."""
     if df is None or df.empty:
         return []
     refs = {"home_win": "pin_home", "draw": "pin_draw", "away_win": "pin_away",
@@ -516,13 +612,15 @@ def residuals(df: pd.DataFrame, state: dict | None) -> list:
     rows = []
     for r in df.to_dict("records"):
         p = program_probs(r, state)
-        rows.append({"region": region_of(r.get("league")),
+        rows.append({"region": region_of(r.get("league")), "league": str(r.get("league") or ""),
                      **{m: (p[m] - _num(r.get(c))) if p[m] is not None and _num(r.get(c)) is not None else None
                         for m, c in refs.items()}})
     d = pd.DataFrame(rows)
     out = []
-    for scope, g in [("global", d)] + list(d.groupby("region")):
-        for m in refs:
+    scopes = [("global", d, refs)] + [(r, g, refs) for r, g in d.groupby("region")] + \
+             [(lg, g, GOALS) for lg, g in d.groupby("league") if lg]
+    for scope, g, markets in scopes:
+        for m in markets:
             x = pd.to_numeric(g[m], errors="coerce").dropna()
             if len(x) > 1:
                 out.append({"scope": scope, "market": m, "n": int(len(x)), "mean": float(x.mean()),

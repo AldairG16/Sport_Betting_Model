@@ -55,7 +55,7 @@ Todo se mide "apostando 50 a cada uno".
 
 - Guarda **apuestas sombra** (candidatas que no se juegan) y cada pick, con su precio y el de Pinnacle al
   cerrar. Con eso mide si el modelo le gana al mercado.
-- Cada semana recalcula cuánto creerle al modelo frente a Pinnacle, el sesgo por lado y por región, qué
+- Cada semana recalcula cuánto creerle al modelo frente a Pinnacle, el sesgo por lado, por región y (en goles) por liga, qué
   regiones pausar (hoy, el 🎯 de América está en pausa porque perdía) y otros filtros ([09](09-aprendizaje.md)).
 
 ## En qué estado está (noviembre de 2026)

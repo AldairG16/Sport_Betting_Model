@@ -33,7 +33,7 @@ Las palabras del proyecto, en el sentido en que se usan aquí.
 | **Ensemble** | La mezcla de modelos (Dixon-Coles, Poisson, Elo, xG, entre-ellos, forma) |
 | **xG** | Goles esperados por la calidad de las ocasiones (Understat/FotMob, o estimado con tiros de ESPN) |
 | **Peso del modelo (ancla)** | Cuánto creerle al modelo frente a Pinnacle, aprendido cada semana |
-| **Sesgo por lado** | La corrección aprendida que le falta al modelo para local, empate y visitante, por región |
+| **Sesgo por lado** | La corrección aprendida que le falta al modelo para local, empate y visitante, por región; en goles (más de 2.5, ambos anotan) también por liga |
 | **`model_state`** | La tabla donde vive todo lo aprendido |
 | **Modo ahorro / esencial** | El freno del plan gratis de Neon: menos cierres y pasos al acercarse al límite del mes |
 | **CU** | Unidad de cómputo de Neon. La base va fija en 0.25 CU |

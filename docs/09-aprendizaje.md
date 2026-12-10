@@ -19,7 +19,7 @@ porque las corridas de GitHub no guardan nada.
 | Paso | Módulo | Qué decide |
 |---|---|---|
 | Peso del modelo | `anchor_learner.py` | Cuánto creerle al modelo frente a Pinnacle (encogido a 0.35, entre 0 y 0.5, ±0.10 por semana). Hoy ~0.07 |
-| Sesgo por lado | `side_bias.py` | La corrección que le falta al modelo por lado (local, empate, visitante), por región y en goles |
+| Sesgo por lado | `side_bias.py` | La corrección que le falta al modelo por lado (local, empate, visitante), por región y en goles; los goles también por liga (desde el 10-dic) |
 | Filtros aprendidos | `filter_learner.py` | Qué regiones pausan el 🎯 (América desde el 3-nov; se quita solo cuando deje de perder). Desde el 6-nov no cambia ningún 🎯: América no tiene ligas con 🎯 |
 | Supuestos del 🎯 | `favourite_watch.py` | No decide nada: mide con todos los muy favoritos analizados (con pick o sin él) si siguen ganando más de lo que dice Pinnacle y cada cuánto paga el pago anticipado. Avisa si el veredicto cambia |
 | Entre ellos | `h2h_watch.py` | No decide nada: si alguna señal de los duelos entre los dos equipos empieza a ganarle a las casas. Avisa solo si una pasa a "a favor" |
@@ -53,7 +53,7 @@ fuente de verdad; los archivos de `config/` y `data/` son espejo local.
 | `clv_gate_markets` / `clv_gate_leagues` | `clv_gate.run_clv_gate` | kill-switch por mercado / liga |
 | `clv_cache` | `betting_engine.refresh_clv_cache` | fracción de Kelly por CLV |
 | `anchor_weights` | `anchor_learner.run_anchor_learning` | **peso del modelo** frente al mercado |
-| `side_bias` | `side_bias.run_side_bias` | **sesgo del modelo** (por lado, por región, en más de 2.5 y ambos anotan) que se descuenta antes del ancla |
+| `side_bias` | `side_bias.run_side_bias` | **sesgo del modelo** (por lado, por región, en más de 2.5 y ambos anotan; los goles también por liga en `leagues`) que se descuenta antes del ancla |
 | `shadow_reactivation` | `clv_gate.run_shadow_reactivation` | `away_win`, AH con local favorito y grupos `sinref:*` |
 | `shade_scales` | `shade_learner.run_shade_learning` | **escala de los ajustes manuales** (FLB, tabla, empates) |
 | `rule_evidence` | `rule_evidence.run_rule_evidence` | veredicto de cada regla contra resultados (reporte; los filtros lo usan abajo) |
@@ -283,7 +283,7 @@ Con el modelo bajo en goles, los picks se iban al "menos" y al "no anotan ambos"
   semanal parte de su valor anterior o, la primera vez, del global que se le venía aplicando
   (±3 pt por semana, como siempre).
 - **Goles:** más de 2.5 y ambos anotan se aprenden igual (encogido, ±3 pt por semana, tope
-  ±6 pt `GOAL_MAX_ABS`), contra la **misma referencia de los picks**: promedio de las casas
+  ±8 pt `GOAL_MAX_ABS`; ±6 hasta el 10-dic), contra la **misma referencia de los picks**: promedio de las casas
   sin margen en goles (si no hay, el mejor precio) y el mejor precio sin margen en ambos
   anotan (Pinnacle no lo cotiza). Cada corrida la guarda en `model_vs_sharp.mkt_over25` y
   `mkt_btts` (`market_goal_refs`). Los partidos analizados desde el 22-oct la tomaron de su
@@ -301,7 +301,44 @@ Con el modelo bajo en goles, los picks se iban al "menos" y al "no anotan ambos"
   partidos, mide en otros 66): el local en las 5 grandes queda a +0.3 de Pinnacle (antes
   +1.3) y ambos anotan a −0.7 (antes −2.7); el resto, parejo.
 - **Lo vigila la auditoría del sistema** (chequeo "Sesgo del modelo", [12](12-auditoria-y-chequeos.md)): lo que queda después
-  de corregir, global y por región, y que el weekly lo siga aprendiendo.
+  de corregir, global, por región y (en goles) por liga, y que el weekly lo siga aprendiendo.
+
+**Goles por liga (v2.28.0, 10-dic-2026).** El dueño: "corrige los goles por liga empezando por
+Argentina". El análisis de las ligas en rojo (10-dic) encontró un solo error real del modelo:
+en Argentina esperaba 2.12 goles por partido y hubo 2.60 (las casas, en medio). La corrección de
+goles era una sola para toda América, y dentro de cada región el modelo no se equivoca igual. El
+modelo contra el mercado en más de 2.5, desde el 22-oct:
+
+| Liga | modelo − mercado | corrección de su región | lo que le quedaba |
+|---|---|---|---|
+| Brasileirão | −7.0 ± 0.7 | −3.3 (América) | −3.7 |
+| Argentina | −5.5 ± 0.8 | −3.3 | −2.2 |
+| MLS | −3.8 ± 0.8 | −3.3 | −0.5 |
+| Liga MX | −0.9 ± 1.0 | −3.3 | +2.4 |
+| Allsvenskan | −6.3 ± 1.2 | −1.6 (resto de Europa) | −4.7 |
+| Eredivisie | +4.4 ± 0.9 | −1.6 | +6.0 |
+
+Con eso, en Argentina y Brasil los picks de goles se iban al "menos" y en la Eredivisie al
+"más" por un error fijo del modelo, no por el partido.
+- **Solo goles** (más de 2.5 y ambos anotan, y con ellos las líneas 1.5 y 3.5 de los picks, que
+  salen de la matriz calibrada al 2.5 corregido). El 1X2 sigue por región.
+- **Cómo aprende una liga** (`_learn_leagues`): con 15 partidos o más (`MIN_N_LEAGUE`) en sus
+  últimos 63 días (`LEAGUE_WINDOW_DAYS`; en 21 días Argentina, en liguilla, tenía 15) se separa de
+  lo de su región en (su media − lo de la región)·n/(n + 20) (`LEAGUE_SHRINK_N`). Paso semanal
+  ±3 pt desde lo que se le venía aplicando (la primera vez, lo de su región); tope ±8 pt
+  (`GOAL_MAX_ABS`, que con ±6 cortaba a Brasil). Con menos partidos conserva lo que ya aprendió
+  (una liga en pausa no lo pierde); si nunca lo tuvo, usa su región. Se guarda en
+  `model_state.side_bias.leagues`; el weekly lee una sola vez los 63 días y usa los últimos 21
+  para lo demás.
+- **Walk-forward** (26-oct a 8-dic, 1,022 partidos con marcador, aprendiendo cada lunes solo con lo
+  anterior): contra el resultado real, Brier −0.00013 ± 0.00032 en más de 2.5 y −0.00013 ± 0.00026
+  en ambos anotan: va a favor pero en 6 semanas no se distingue del ruido. Lo que sí cambia es la
+  distancia al mercado en cada liga (5.5 → 5.3 pt de media). Ventanas de 21, 42 y 63 días y
+  encogimientos de 10, 20 y 40 dieron lo mismo dentro del ruido.
+- **Primera corrida (10-dic, a mano, la misma del weekly):** Argentina −3.3 → −4.8 en más de 2.5
+  y −3.0 → −4.0 en ambos anotan (le queda −0.7 y +0.2 en los últimos 21 días); Brasil −3.3 → −6.1;
+  Eredivisie −1.6 → +1.4 (su meta, unos +3.4, llega en la siguiente semana por el paso de ±3 pt);
+  Liga MX −3.3 → −1.5. El reporte del weekly lista cada liga ("Goles por liga… antes → ahora").
 
 ### Los supuestos del 🎯, vigilados (`src/models/favourite_watch.py`, 11-nov-2026)
 
