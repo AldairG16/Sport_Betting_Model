@@ -4,13 +4,15 @@
 
 Todo corre en GitHub Actions. **No lo dispara el cron de GitHub** (se atrasa horas): lo dispara
 **cron-job.org** con `workflow_dispatch` contra `master`. El cron propio de GitHub solo queda de respaldo en el
-cierre y el watchdog.
+cierre y el watchdog. Desde el 11-dic-26 el closing es el respaldo del morning y del evening: si a las 6:30 o a
+las 21:30 no arrancaron en los últimos 90 min, `heartbeat_dispatch.py` los dispara (la noche del 10-dic
+cron-job.org no mandó el evening).
 
 | Workflow | Quién lo dispara y cuándo (UTC → México) | Qué corre |
 |---|---|---|
 | `closing.yml` | cron-job.org a las :00 y :30; respaldo de GitHub a las :07 y :37 | `orchestrator.py --mode closing` y después `heartbeat_dispatch.py` |
-| `morning.yml` | cron-job.org, 12:00 → 6:00 | `orchestrator.py --mode morning` |
-| `evening.yml` | cron-job.org, 03:05 → 21:05 | `orchestrator.py --mode evening` |
+| `morning.yml` | cron-job.org, 12:00 → 6:00; respaldo del closing a las 6:30 si no arrancó | `orchestrator.py --mode morning` |
+| `evening.yml` | cron-job.org, 03:05 → 21:05; respaldo del closing a las 21:30 si no arrancó | `orchestrator.py --mode evening` |
 | `weekly.yml` | cron-job.org, lunes 19:00 → 13:00 | `orchestrator.py --mode weekly`, `weekly_sanity_audit.py`, `clv_audit.py` |
 | `late_results.yml` | `heartbeat_dispatch` desde el cierre, 00:00 y 06:30 México | `orchestrator.py --mode results` |
 | `resolve_pending.yml` | `heartbeat_dispatch`, 07:00 y 19:00 México | `resolve_pending_bets.py` (el resolvedor con Claude) |

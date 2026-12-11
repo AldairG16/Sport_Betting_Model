@@ -518,6 +518,29 @@ def test_heartbeat_outside_every_window_does_nothing():
     assert _dispatched(gh) == []                    # solo revisó que el revisor siga escuchando
 
 
+def test_heartbeat_backs_up_the_evening_when_cron_job_org_misses_it():
+    """11-dic-26: cron-job.org no mandó el evening de las 21:05 del 10-dic. El
+    closing de las 21:30 lo dispara si no arrancó en los últimos 90 min."""
+    from scripts.heartbeat_dispatch import main
+    now = datetime(2026, 12, 11, 3, 35, tzinfo=timezone.utc)           # 21:35 en México
+    gh = _FakeGh(last_created=now - timedelta(hours=24, minutes=30))
+    assert main(now, gh) == 0 and _dispatched(gh) == ["evening.yml"]
+    gh = _FakeGh(last_created=now - timedelta(minutes=30))             # corrió a las 21:05
+    assert main(now, gh) == 0 and _dispatched(gh) == []
+    gh = _FakeGh(last_created=now - timedelta(hours=24, minutes=30))   # 22:05: ya pasó la ventana
+    assert main(now + timedelta(minutes=30), gh) == 0 and _dispatched(gh) == []
+
+
+def test_heartbeat_backs_up_the_morning_when_cron_job_org_misses_it():
+    from scripts.heartbeat_dispatch import main
+    now = datetime(2026, 12, 11, 12, 40, tzinfo=timezone.utc)          # 06:40 en México
+    gh = _FakeGh(last_created=now - timedelta(hours=24, minutes=40))
+    assert main(now, gh) == 0
+    assert _dispatched(gh) == ["late_results.yml", "morning.yml"]
+    gh = _FakeGh(last_created=now - timedelta(minutes=40))             # corrió a las 6:00
+    assert main(now, gh) == 0 and "morning.yml" not in _dispatched(gh)
+
+
 def test_heartbeat_relaunches_the_playdoit_checker_when_it_is_not_listening():
     """21-oct-26: el revisor de capturas escucha ~6 h y dispara su relevo;
     si la cadena se corta, el siguiente closing lo relanza."""
