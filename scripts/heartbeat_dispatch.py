@@ -16,6 +16,16 @@ resolvedor de pendientes no tenía quién lo disparara (no corrió del 11-may al
                        propio, que se queda como respaldo independiente: si
                        el closing muere, el watchdog sigue y lo detecta.
 
+Y es el respaldo del morning y del evening (11-dic-26), que dispara
+cron-job.org: la noche del 10-dic cron-job.org no mandó el evening de las
+21:05 (GitHub no recibió nada; el closing de las 21:00 y el de las 21:30 sí
+corrieron) y el watchdog avisó "EVENING SIN CORRER" todo el día siguiente.
+Ahora, si a las 6:30 o a las 21:30 el trabajo no arrancó en los últimos
+90 min, el closing lo dispara él:
+
+  morning.yml          06:30 (su hora: 6:00)
+  evening.yml          21:30 (su hora: 21:05)
+
 Cada horario tiene una ventana de 30 min: el primer closing que cae en ella
 dispara el trabajo, salvo que ya haya arrancado en los últimos 25 min (el
 closing a veces corre 2-3 veces por media hora). Usa el CLI `gh` con el token
@@ -35,8 +45,15 @@ SLOTS = {
     "resolve_pending.yml": ("07:00", "19:00"),
     "watchdog.yml":        ("03:00", "09:00", "15:00", "21:00"),
 }
+# Respaldo de lo que dispara cron-job.org (11-dic-26): media hora después de
+# su hora, y solo si no arrancó en los últimos BACKUP_RECENT_MIN minutos.
+BACKUP_SLOTS = {
+    "morning.yml": ("06:30",),
+    "evening.yml": ("21:30",),
+}
 WINDOW_MIN = 30
 RECENT_MIN = 25
+BACKUP_RECENT_MIN = 90
 # Trabajos que deben estar SIEMPRE corriendo (21-oct-26): el revisor de
 # capturas de PlayDoit escucha ~6 h y dispara su relevo; si la cadena se
 # corta (falla, GitHub no crea la corrida), el siguiente closing lo relanza.
@@ -58,13 +75,14 @@ def _gh(*args) -> str:
     return subprocess.run(["gh", *args], capture_output=True, text=True, check=True).stdout
 
 
-def started_recently(workflow: str, now_utc: datetime, gh=_gh) -> bool:
+def started_recently(workflow: str, now_utc: datetime, gh=_gh,
+                     recent_min: int = RECENT_MIN) -> bool:
     runs = json.loads(gh("run", "list", "--workflow", workflow, "--limit", "1",
                          "--json", "createdAt") or "[]")
     if not runs:
         return False
     created = datetime.fromisoformat(runs[0]["createdAt"].replace("Z", "+00:00"))
-    return now_utc - created < timedelta(minutes=RECENT_MIN)
+    return now_utc - created < timedelta(minutes=recent_min)
 
 
 def is_active(workflow: str, gh=_gh) -> bool:
@@ -77,15 +95,18 @@ def main(now_utc: datetime | None = None, gh=_gh) -> int:
     now_utc = now_utc or datetime.now(timezone.utc)
     now_local = now_utc.astimezone(TZ)
     failures = 0
-    for workflow, slots in SLOTS.items():
+    jobs = [(w, s, RECENT_MIN, "disparado") for w, s in SLOTS.items()]
+    jobs += [(w, s, BACKUP_RECENT_MIN, "disparado de respaldo: cron-job.org no lo mandó")
+             for w, s in BACKUP_SLOTS.items()]
+    for workflow, slots, recent_min, what in jobs:
         if not due(now_local, slots):
             continue
         try:
-            if started_recently(workflow, now_utc, gh):
-                print(f"   {workflow}: ya arrancó hace < {RECENT_MIN} min — no se duplica")
+            if started_recently(workflow, now_utc, gh, recent_min):
+                print(f"   {workflow}: ya arrancó hace < {recent_min} min — no se duplica")
                 continue
             gh("workflow", "run", workflow, "--ref", "master")
-            print(f"   ▶️  {workflow} disparado ({now_local:%H:%M} hora de México)")
+            print(f"   ▶️  {workflow} {what} ({now_local:%H:%M} hora de México)")
         except Exception as e:
             detail = getattr(e, "stderr", "") or str(e)
             print(f"::error::No se pudo disparar {workflow}: {str(detail)[:300]}")

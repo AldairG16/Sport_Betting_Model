@@ -210,3 +210,11 @@ nueva va en `output_checks.WEEKLY_KEYS_SINCE` con el día que entra; no es alarm
 se veía que el respaldo también había caído. Ahora `soccerdata_feed.error_summary` los cuenta por fuente ("Understat:
 JSONDecodeError en 5 ligas; FotMob: HTTPError 401 en 5 ligas"). **Regla:** cuando hay fuente y respaldo, el aviso
 nombra a las dos.
+
+**Lo que dispara un solo servicio externo necesita respaldo (11-dic-26).** La noche del 10-dic cron-job.org no
+mandó el evening de las 21:05: GitHub no recibió nada, y el closing de las 21:00 y el de las 21:30 sí llegaron. Nada
+falló; el evening simplemente no corrió. El watchdog lo vio a las 26 h y avisó "EVENING SIN CORRER" todo el día
+siguiente. Ese día no había picks, así que no quedó nada sin cobrar; solo faltó el resumen y el chequeo de salidas.
+Ahora el closing es el respaldo: si el morning o el evening no arrancaron en los últimos 90 min a las 6:30 o a las
+21:30, `heartbeat_dispatch.py` los dispara. **Regla:** un trabajo que corre una vez al día no depende de un solo
+disparo; el aviso del watchdog queda para cuando fallan los dos.

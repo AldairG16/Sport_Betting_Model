@@ -57,7 +57,10 @@ WEEKLY_MAX_GAP_D = 8.0
 DAILY_MAX_GAP_H = {"results": 30.0, "resolve_pending": 30.0, "morning": 26.0, "evening": 26.0}
 _HEARTBEAT = ("Lo dispara el closing cada 30 min (heartbeat_dispatch.py): revisa {wf} y el paso "
               "del closing que lo dispara.")
-_DISPATCH = "Lo dispara cron-job.org (workflow_dispatch contra master): revisa {wf} en GitHub Actions."
+# Desde el 11-dic-26 el closing es su respaldo: si cron-job.org no lo manda,
+# lo dispara media hora después. El aviso ya significa que fallaron los dos.
+_DISPATCH = ("Lo dispara cron-job.org (workflow_dispatch contra master) y, si no llega, el closing "
+             "media hora después (heartbeat_dispatch.py): revisa {wf} en GitHub Actions.")
 DAILY_LABELS = {      # título, workflow, sin él…, quién lo dispara, veces al día
     "results": ("REINTENTO DE RESULTADOS", "late_results.yml",
                 "los partidos que terminan tarde no se liquidan hasta el día siguiente", _HEARTBEAT, 2),

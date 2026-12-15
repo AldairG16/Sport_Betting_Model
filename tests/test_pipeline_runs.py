@@ -79,6 +79,13 @@ def test_daily_job_stopped():
     assert "resolve_pending.yml" in msg and "heartbeat_dispatch.py" in msg
 
 
+def test_morning_and_evening_alert_names_both_triggers():
+    """11-dic-26: el closing es el respaldo de cron-job.org para morning y evening."""
+    msg = daily_issue("evening", NOW - timedelta(hours=42), NOW)
+    assert "EVENING SIN CORRER" in msg and "42 h" in msg
+    assert "cron-job.org" in msg and "heartbeat_dispatch.py" in msg and "evening.yml" in msg
+
+
 def test_daily_job_that_never_ran_is_a_problem():
     """Sin ninguna corrida registrada NO es "sin opinión": así se escondió el
     resolvedor (nunca registraba nada)."""

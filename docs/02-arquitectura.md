@@ -11,7 +11,8 @@
    ┌───────────────────────── GitHub Actions (runner ubuntu-24.04, se borra al terminar) ─────────────────┐
    │  closing.yml / morning.yml / evening.yml / weekly.yml ──► scripts/orchestrator.py --mode <modo>     │
    │  closing.yml también corre heartbeat_dispatch.py ──► late_results · resolve_pending · watchdog ·    │
-   │                                                     playdoit_checker (keepalive)                    │
+   │                                                     playdoit_checker (keepalive) · respaldo de      │
+   │                                                     morning y evening si cron-job.org no los manda  │
    │  pre_kickoff.yml (analista) · resolve_pending.yml (resolvedor) · release.yml · tests.yml            │
    └──────────────┬───────────────────────────────┬──────────────────────────────────┬──────────────────┘
                   │ lee                           │ lee y escribe                    │ llama
