@@ -218,3 +218,11 @@ siguiente. Ese día no había picks, así que no quedó nada sin cobrar; solo fa
 Ahora el closing es el respaldo: si el morning o el evening no arrancaron en los últimos 90 min a las 6:30 o a las
 21:30, `heartbeat_dispatch.py` los dispara. **Regla:** un trabajo que corre una vez al día no depende de un solo
 disparo; el aviso del watchdog queda para cuando fallan los dos.
+
+**ESPN dejó de aceptar rangos de días (16-dic-26).** «Cómo juegan» pedía el scoreboard con `dates=AAAAMMDD-AAAAMMDD`.
+Entre el 10 y el 16-dic ESPN empezó a contestar 400 ("Failed to get events endpoint") a cualquier rango; un día
+suelto o un mes (`dates=AAAAMM`) siguen bien. Cada evening decía "no se pudo leer ninguna liga" (error tolerado) y
+la tarjeta se quedó con lo del 9-dic. Ahora pide el mes, como `espn_stats`, `espn_history` y `live_scores`, y se queda
+con lo de la ventana; la ventana pasó de 4 a 8 días porque por mes no cuesta más peticiones y así se pone al día si el
+evening deja de correr unos días. **Regla:** con una API pública sin contrato se usa una sola forma de pedir las cosas
+en todo el programa, la que ya se sabe que funciona; una prueba revisa que nadie pida un rango.

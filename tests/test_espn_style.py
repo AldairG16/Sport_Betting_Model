@@ -8,6 +8,8 @@ información. Sin red ni DB.
 
 import json
 
+import re
+
 import pandas as pd
 
 from src.features import espn_style as ST
@@ -156,11 +158,33 @@ def test_the_night_fetches_only_new_finished_matches_and_rebuilds_the_profiles(m
     monkeypatch.setattr(ST, "refresh_profiles", lambda engine, now=None: seen.setdefault("n", 7))
     n = ST.refresh_styles(eng, days=4, get=get, today=pd.Timestamp("2026-12-10", tz="UTC"), pause=0)
     assert n == 1 and seen["n"] == 7
-    assert "dates=20261206-20261210" in get.urls[0]
+    assert "dates=202612&" in get.urls[0]          # por mes: ESPN rechaza los rangos de días (16-dic-26)
     summaries = [u for u in get.urls if "summary" in u]
     assert len(summaries) == 1 and summaries[0].endswith("event=401")             # el 400 ya estaba
     (sql, params), = eng.statements("INSERT INTO espn_style")
     assert params[0]["espn_id"] == "401" and params[0]["h_passes"] == 600
+
+
+def test_the_night_never_asks_espn_for_a_range_of_days(monkeypatch):
+    """16-dic-26: ESPN contesta 400 a dates=AAAAMMDD-AAAAMMDD y ninguna liga se leía. Se pide
+    el mes (o los dos meses si la ventana cruza el cambio de mes) y se queda con lo de la ventana."""
+    def ev(i, date):
+        return {"id": i, "date": date, "competitions": [{"status": {"type": {"completed": True}}}]}
+    nov = {"events": [ev("301", "2026-11-20T15:00Z"), ev("302", "2026-11-29T15:00Z")]}
+    dec = {"events": [ev("401", "2026-12-02T20:00Z"), ev("402", "2026-12-02T20:00Z")]}
+    monkeypatch.setattr(ST, "STYLE_SLUGS", ("eng.1", "nor.1"))
+    get = _Get(lambda url: (nov if "dates=202611" in url else dec) if "scoreboard" in url else None)
+    monkeypatch.setattr(ST, "fetch_rows", lambda pairs, get=None, pause=0: seen.setdefault("pairs", pairs) and [])
+    monkeypatch.setattr(ST, "save_rows", lambda rows, engine: None)
+    monkeypatch.setattr(ST, "refresh_profiles", lambda engine, now=None: 0)
+    seen = {}
+    ST.refresh_styles(FakeEngine(), days=8, get=get, today=pd.Timestamp("2026-12-03 03:00", tz="UTC"), pause=0)
+    boards = [u for u in get.urls if "scoreboard" in u]
+    assert len(boards) == 4                                    # 2 ligas × noviembre y diciembre
+    assert all(re.search(r"dates=\d{6}&", u) for u in boards)
+    assert ("eng.1", "301") not in seen["pairs"]               # antes de la ventana (25-nov en adelante)
+    assert seen["pairs"][:3] == [("eng.1", "302"), ("eng.1", "401"), ("eng.1", "402")]
+    assert len(seen["pairs"]) == 6 and len(set(seen["pairs"])) == 6
 
 
 def test_without_espn_it_is_an_error_that_reaches_telegram(monkeypatch):
