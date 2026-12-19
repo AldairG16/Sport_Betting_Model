@@ -58,7 +58,10 @@ STYLE_SLUGS = ("eng.1", "eng.2", "esp.1", "ger.1", "ita.1", "fra.1", "ned.1", "b
                "gre.1", "sco.1", "swe.1", "nor.1", "mex.1", "bra.1", "arg.1", "usa.1", "chn.1", "jpn.1",
                "uefa.champions", "uefa.europa")
 CUPS = ("uefa.champions", "uefa.europa")
-DAILY_DAYS = 4                 # cada noche: los partidos terminados de los últimos 4 días que falten
+# Cada noche: los partidos terminados de los últimos DAILY_DAYS días que falten. Se pide el mes entero
+# (lo que falta se lee aparte), así que una ventana más larga no cuesta más peticiones: 8 días
+# alcanzan para ponerse al día si el evening deja de correr unos días (16-dic-26: 6 noches sin él).
+DAILY_DAYS = 8
 WORKERS = 4                    # peticiones a la vez (públicas, con pausa)
 
 DDL = (
@@ -108,13 +111,22 @@ def parse_summary(data: dict | None, slug: str) -> dict | None:
     return row
 
 
-def finished_ids(data: dict | None) -> list:
-    """Ids de los partidos terminados de un scoreboard."""
+def finished_ids(data: dict | None, since=None) -> list:
+    """Ids de los partidos terminados de un scoreboard; con `since` (fecha UTC),
+    solo los que empezaron ese día o después (el scoreboard del mes trae todo el mes)."""
     out = []
+    if since is not None:
+        since = pd.Timestamp(since)
+        since = (since.tz_localize("UTC") if since.tzinfo is None else since.tz_convert("UTC")).normalize()
     for ev in (data or {}).get("events", []):
         c = (ev.get("competitions") or [{}])[0]
-        if c.get("status", {}).get("type", {}).get("completed") and ev.get("id"):
-            out.append(str(ev["id"]))
+        if not (c.get("status", {}).get("type", {}).get("completed") and ev.get("id")):
+            continue
+        if since is not None and ev.get("date"):
+            start = pd.to_datetime(ev["date"], utc=True, errors="coerce")
+            if not pd.isna(start) and start < since:
+                continue
+        out.append(str(ev["id"]))
     return out
 
 
@@ -285,7 +297,11 @@ def refresh_styles(engine=None, days: int = DAILY_DAYS, get=None, today=None, pa
     if engine is None:
         from config.database import engine
     today = pd.Timestamp(today or pd.Timestamp.now(tz="UTC"))
-    span = f"{(today - pd.Timedelta(days=days)).strftime('%Y%m%d')}-{today.strftime('%Y%m%d')}"
+    start = today - pd.Timedelta(days=days)
+    # Por mes (YYYYMM), como espn_stats, espn_history y live_scores. Hasta el 16-dic-26 se pedía un rango
+    # de días (dates=AAAAMMDD-AAAAMMDD) y ESPN lo empezó a rechazar con 400 ("Failed to get events
+    # endpoint"): ninguna liga se leía y la tarjeta se quedó con lo del 9-dic. Un día suelto o un mes, sí.
+    months = sorted({d.strftime("%Y%m") for d in pd.date_range(start.normalize(), today.normalize(), freq="D")})
     with engine.begin() as conn:
         for d in DDL:
             conn.execute(text(d))
@@ -293,13 +309,17 @@ def refresh_styles(engine=None, days: int = DAILY_DAYS, get=None, today=None, pa
                                            {"s": (today - pd.Timedelta(days=days + 2)).to_pydatetime()}).fetchall()}
     pairs, read = [], 0
     for slug in STYLE_SLUGS:
-        data = _get(slug, "scoreboard", f"dates={span}&limit=500", get)
-        if pause:
-            time.sleep(pause)
-        if data is None:
-            continue
-        read += 1
-        pairs += [(slug, i) for i in finished_ids(data) if i not in have]
+        ok = False
+        for ym in months:
+            data = _get(slug, "scoreboard", f"dates={ym}&limit=500", get)
+            if pause:
+                time.sleep(pause)
+            if data is None:
+                continue
+            ok = True
+            pairs += [(slug, i) for i in finished_ids(data, since=start) if i not in have]
+        read += ok
+    pairs = list(dict.fromkeys(pairs))
     if not read:
         log.error("❌ Cómo juegan (ESPN): no se pudo leer ninguna liga — la tarjeta del dashboard se queda con lo de ayer")
         return 0
