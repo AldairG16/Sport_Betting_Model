@@ -4,7 +4,7 @@
 
 Un `.exe` que corre en la PC del dueño y se abre en el navegador: **http://127.0.0.1:5050**. Es
 `dashboard/app.py` (Flask) con `dashboard/ui_es5.js`; lee la base (no escribe, salvo su consumo y el
-respaldo). Versión en `VERSION` (2.26.0 en diciembre de 2026).
+respaldo). Versión en `VERSION` (2.29.0 en diciembre de 2026).
 
 **Pestañas** (6 desde v2.27.0, 10-dic-26: se agregó Castigados; 5 desde v2.23.0, 8-dic-26: Por lógica; 4 desde v2.20.0, 30-nov-26; antes eran 8). El dueño: "tenemos demasiadas pestañas, busca unirlas,
 compara cuáles se pueden unir y hazlo". Los nombres viejos (guardados en el navegador o en el enlace: `#dias`,
@@ -15,7 +15,7 @@ compara cuáles se pueden unir y hazlo". Los nombres viejos (guardados en el nav
 | Encabezado | Los 🎯 cobrados desde el 22-oct (cuántos se ganaron y lo que van dejando), **cuánto se apuesta a cada uno** (50, 100, 250, 500 o 1,000) y la hora de la última actualización |
 | Próximos | Cada partido de los próximos 3 días con su pick, el 🎯 o por qué no, de cada 100 (programa y Pinnacle), la alineación, la marca ⚠️ de las bajas que pesan (desde v2.17.0: le faltan los que meten un tercio de sus goles o le cambia la defensa) y el marcador en vivo |
 | Parlay | Los parlays por jugar y los ya cobrados; abajo, "Con otros mercados · solo para medir": cada parlay comparado con su gemelo de otros mercados (desde v2.16.0) |
-| Por lógica | Desde v2.23.0 (abajo): un pick por partido con los datos, la simulación y la lógica de un especialista, sin el mercado, con su porqué en palabras; al lado, lo normal de su liga, las casas y el momio de PlayDoit. Abrir un partido muestra cada apuesta y los datos de cada equipo. Abajo, cómo le va contra las casas y lo cobrado de 14 días. **Solo para medir**: no cambia el 🎯 ni llega a Telegram |
+| Por lógica | Desde v2.23.0 (abajo): un pick por partido con los datos, la simulación y la lógica de un especialista, sin el mercado. **Desde v2.29.0, con el diseño de Próximos y Partidos**: filtros de liga, tipo de apuesta y equipo que cambian toda la pestaña; cómo le va contra las casas (con los filtros); lo por jugar con la barra local / empate / visitante (la lógica gruesa, las casas delgada), por día y en 4 órdenes; lo ya jugado como Partidos (marcador, córners, tarjetas, ✅/❌); y por tipo de apuesta y por liga, que se ordenan tocando el título. Abrir un partido muestra su porqué, cada apuesta, los datos de cada equipo y, como en Próximos, sus últimos 5, la alineación y cómo juegan. **Solo para medir**: no cambia el 🎯 ni llega a Telegram |
 | Resultados | Junta las que eran Por día, Ganadas y perdidas, Por liga y Gráficas, con un solo selector (🎯, todos los picks, parlays o, desde v2.24.0, 🧠 por lógica): la tendencia de 7 días; **"¿Y si hubiéramos apostado más?"**; un día a la vez con sus partidos; la gráfica de cada día y de cada semana; por liga (hoy o desde el 22-oct); por tipo de apuesta, mejores aciertos y fallos; y "Más gráficas" (se abre) |
 | Castigados | Desde v2.27.0 ([08](08-picks-y-parlays.md)): cada tipo de pick con su récord desde el 22-oct, si está castigado (más perdidas que ganadas con 10 o más) y desde cuándo, o cuándo regresó; los castigados por jugar con su momio; los ya jugados con su resultado y **su propio dinero**, que no cuenta en ninguna otra parte; y las entradas y salidas. En Próximos y Partidos, el partido de un pick castigado dice "🚫 Pick castigado · ver en Castigados" (`/api/board/punished`, `board.punished_board`, `board.apart_punished`) |
 | Partidos | Junta las que eran Anteriores y Equipos: los partidos jugados con el resultado de cada pick; al escribir 3 letras de un equipo salen sus botones y su historia se abre arriba de la lista. Desde v2.18.0, un pick de goles que ya se decidió con el partido en juego sale ✅/❌ desde ese momento, provisional (`live_scores.decided_result`); los nombres de equipo, como los lee el dueño ("Willem II", "Racing de Santander") |
@@ -371,3 +371,32 @@ lógica" y eligió 1a, todos los mercados, 3a, 4a y 5a (la regla, en [08](08-pic
     (sin el porqué ni `facts`), la guarda y solo la vuelve a leer cuando cambia su versión; en el mismo minuto ni
     siquiera la pregunta (`LOGIC_ALL_TTL_S`). Si la lectura falla, Resultados sale sin el botón lleno (los demás
     grupos completos) y no se guarda vacío.
+
+**Por lógica con el diseño de Próximos y Partidos (v2.29.0, 18-dic-26).** El dueño: "necesito mejorar el diseño de la
+página de los partidos por lógica, necesito que sea parecido al de los partidos normales, con filtros y ordenados,
+también con sus estadísticas". Antes era una lista larga sin filtros, con el porqué debajo de cada partido, y lo
+cobrado solo de 14 días.
+- **Arriba:** una línea de qué es (el "cómo piensa" se abre aparte) y los filtros: liga, tipo de apuesta (con doble
+  oportunidad) y equipo, con "✕ Quitar filtros". **Cambian toda la pestaña**: las cuentas, lo por jugar, lo ya jugado y
+  las dos tablas.
+- **Cómo le va contra las casas:** el veredicto del servidor y las cuentas (cobrados, ganados, perdidos, acierto,
+  cuántos ganó con momio de las casas contra cuántos esperaban ellas, los puntos de más, lo que dejó apostando la
+  cantidad del encabezado y los que se juegan o están por confirmar). Con filtros dice "Con estos filtros: …" y debajo
+  el total. La página cuenta con las reglas del veredicto (`gkStats` en `ui_es5.js` y `logic_board.record`: sin los de
+  la forma de antes, contra las casas solo los ganados o perdidos con su probabilidad); sin filtros dan lo mismo (126
+  cobrados, 73 de 105 contra 66.4 esperados el 18-dic) y lo cubre `tests/test_logic_tab.py`.
+- **Por jugar**, como Próximos: botones de día con cuántos hay (Todos, Hoy, Mañana…), y el orden: por hora, los más
+  seguros para la lógica, la lógica más arriba de las casas o los que más pagan (fuera de "por hora" cada partido dice
+  su día). Cada partido con la barra local / empate / visitante de la lógica (gruesa) y de las casas (delgada), los
+  goles esperados, el pick con su momio, "🧠 64 de cada 100 · las casas 74 (-10)" y lo normal de su liga. La barra y
+  los goles salen de `facts` dentro de Neon (`_LOGIC_UP_SQL`): viajan 8 números por partido, no los ~3.4 KB de
+  `facts`. El que ya empezó pasa a "Ya jugados" con su marcador.
+- **Ya jugados**, como Partidos: desde el primero (antes, 14 días), por día, con marcador (y el reloj si se juega),
+  córners, tarjetas, el pick con ✅/❌ y lo que dejó, "por confirmar" o "ya se decidió en juego", lo que veían la lógica
+  y las casas, y el momio; botones Todos / ✅ Ganados / ❌ Perdidos / ⏳ Jugándose, y "Ver más" de 100 en 100.
+  `/api/board/logic/played` usa las mismas lecturas guardadas que Resultados (`_past_rows` y `_logic_all`): no lee nada
+  nuevo de la base. `/api/board/logic` ya no lee lo cobrado (una consulta menos cuando cambia la tabla).
+- **Abajo:** por tipo de apuesta y por liga, lado a lado; tocar el título ordena (otra vez, al revés); en gris, con
+  menos de 5 cobrados.
+- **Al abrir un partido** (por jugar o jugado): su porqué, la tabla de cada apuesta y, cuando llega (`/api/match`, unos
+  segundos), sus últimos 5 con la alineación y cómo juegan, como en Próximos.

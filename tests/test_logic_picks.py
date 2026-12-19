@@ -301,14 +301,14 @@ def test_the_board_says_how_it_goes_against_the_casas():
              "won_c": 26, "exp_c": 27.0, "exp_logic": 28.4},
             {"family": "Goles", "n": 0, "won": 0, "lost": 0, "push": 0, "units": None, "priced": 0, "n_c": 0,
              "won_c": 0, "exp_c": None, "exp_logic": None}]
-    b = LB.logic_board([_db_row(1)], [_db_row(2, "win", 0.45)], fams)
+    b = LB.logic_board([_db_row(1)], fams)
     a = b["record"]["all"]
     assert (a["n"], a["won"], a["hit"], a["extra_pts"], a["per_100"]) == (40, 26, 0.65, -2.5, -3.2)
     assert [x["family"] for x in b["record"]["by_family"]] == ["Ganador"]       # sin cobrados no sale
     assert b["verdict"].startswith("Por ahora la lógica no le gana a las casas: acierta -2.5 de cada 100")
     assert b["upcoming"][0]["us"] == "-222" and b["upcoming"][0]["icon"] == "🏆"
-    assert b["upcoming"][0]["league"] == "Bundesliga" and b["history"][0]["result"] == "win"
-    few = LB.logic_board([], [], [{**fams[0], "n_c": 12}])
+    assert b["upcoming"][0]["league"] == "Bundesliga" and "history" not in b      # lo jugado: /api/board/logic/played
+    few = LB.logic_board([], [{**fams[0], "n_c": 12}])
     assert "hacen falta 30" in few["verdict"]
 
 
@@ -321,7 +321,7 @@ def test_the_tab_reads_the_table_again_only_when_it_changed(monkeypatch):
         seen.append(s)
         if s.startswith("SELECT COUNT(*) AS n, MAX(picked_at)"):
             return pd.DataFrame([dict(zip(("n", "p", "r"), ver["v"]))])
-        if "reason FROM logic_picks" in s:
+        if "AS xg FROM logic_picks" in s:
             return pd.DataFrame([_db_row(1)])
         if "FROM logic_picks GROUP BY 1, 2" in s:
             assert params == {"cross": list(L.CROSS_LEAGUES), "old": "2026-12-10"}     # los de antes, en la misma
@@ -340,7 +340,7 @@ def test_the_tab_reads_the_table_again_only_when_it_changed(monkeypatch):
     assert len(seen) == n + 1                                                    # solo la versión
     ver["v"] = ("6", "2026-12-08 18:00", "None")
     c.get("/api/board/logic")
-    assert len(seen) == n + 1 + 4                                                # cambió: vuelve a leer
+    assert len(seen) == n + 1 + 3                                                # cambió: vuelve a leer
     one = c.get("/api/board/logic/7").get_json()
     assert one["ok"] and one["facts"]["home"] == "Borussia Dortmund"
 
@@ -356,7 +356,7 @@ def _node(code: str):
         pytest.skip("sin node")
     js = (Path(__file__).parent.parent / "dashboard" / "ui_es5.js").read_text(encoding="utf-8")
     fns = []
-    for n in ("esc", "p100", "signed", "stakeTxt", "money", "gkPct", "gkUs", "gkResult", "gkVenue", "gkProp",
+    for n in ("esc", "p100", "signed", "stakeTxt", "money", "gkPct", "gkUs", "gkVenue", "gkProp",
               "gkEurope", "gkTimes", "gkLeagueLine",
               "logicDetailHtml"):
         m = re.search(r"^function " + n + r"\(.*\}[ \t]*\n", js, re.M) or re.search(r"^function " + n + r"\(.*?^}\n", js, re.S | re.M)
@@ -371,15 +371,13 @@ def _node(code: str):
 def test_the_detail_shows_every_market_with_the_logic_the_normal_and_the_casas():
     f = _build()[0]["facts"]
     got = _node("var d = " + json.dumps({"facts": f}) + ";\nconsole.log(JSON.stringify(["
-                "logicDetailHtml(d, {market: 'home_win'}).replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' '),"
-                "gkResult({result: 'win', profit: 0.45}).replace(/<[^>]+>/g, ''), gkResult({result: null}).replace(/<[^>]+>/g, '')]));")
+                "logicDetailHtml(d, {market: 'home_win'}).replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ')]));")
     text = got[0]
     assert "Goles esperados : Borussia Dortmund 2.4 · FC Augsburg 1.0" in text
     assert "Borussia Dortmund en casa 10 7-2-1 2.6 1.1" in text
     assert "Córners : se esperan 10.4 (lo normal en su liga 9.8) · Borussia Dortmund saca 6.1 y le sacan 3.9" in text
     assert "Entre ellos : 6 partidos" in text
     assert "Gana Borussia Dortmund ← pick 66 45 +21 63 -230" in text
-    assert got[1] == "✅ ganada +45" and got[2] == "por jugar"
 
 
 def test_the_old_date_of_a_rescheduled_match_is_voided_here_too(monkeypatch):
@@ -524,13 +522,13 @@ def test_the_old_champions_picks_are_counted_apart():
            "won_c": 4, "exp_c": 5.0, "exp_logic": 6.3, "total": 9}
     fams = [{**row, "old": True}, {**row, "old": False, "n": 2, "won": 2, "lost": 0, "n_c": 2, "won_c": 2,
                                    "exp_c": 1.2, "total": 2}]
-    b = LB.logic_board([], [], fams)
+    b = LB.logic_board([], fams)
     assert b["record"]["all"]["n"] == 2 and b["record"]["all"]["won"] == 2           # los de antes no cuentan
     assert b["old"]["total"] == 9 and b["old"]["note"].startswith(
         "Aparte: 9 de Champions hasta el 9 de diciembre salieron con la forma de antes")
     assert b["old"]["note"].endswith(": 4 ganados y 5 perdidos.")
-    assert LB.logic_board([], [], [fams[1]])["old"]["note"] is None
-    one = LB.logic_board([], [], [{**row, "old": True, "won": 1, "lost": 1, "n": 2}])["old"]["note"]
+    assert LB.logic_board([], [fams[1]])["old"]["note"] is None
+    one = LB.logic_board([], [{**row, "old": True, "won": 1, "lost": 1, "n": 2}])["old"]["note"]
     assert one.endswith(": 1 ganado y 1 perdido.")                               # singular (v2.9.3)
     assert LB.is_old(UCL, "2026-12-09T20:00Z") and not LB.is_old(UCL, "2026-12-10T20:00Z")
     assert not LB.is_old(LEAGUE, "2026-12-09T20:00Z")

@@ -125,7 +125,7 @@ function refreshAll(manual){
   if (cur === 'partidos') loadPast(true);
   else if (cur === 'resultados') { loadDays(true); loadResults(true); loadLeagues(true); if (manual && _chartsOpen) loadCharts(true); }
   else if (cur === 'parlay') loadParlay();
-  else if (cur === 'logica') loadLogic();
+  else if (cur === 'logica') loadLogic(manual);
   else if (cur === 'castigados') loadPunished();
   refreshDone();
 }
@@ -1219,32 +1219,67 @@ function loadParlay(){
 // El dueño: "una nueva pestaña … por lógica … le haremos más caso a los datos, nuestras funciones,
 // simulaciones y la lógica de un especialista". Eligió 1a, todos los mercados, 3a, 4a y 5a: un pick por
 // partido sin el mercado, solo para ver y medir; no cambia el 🎯 ni llega a Telegram.
-var _gk = null, _gkDet = {};
+// v2.29.0 (18-dic-26): con el diseño de Próximos y Partidos. El dueño: "necesito que sea parecido al de los
+// partidos normales, con filtros y ordenados, también con sus estadísticas". Los filtros de arriba (liga, tipo de
+// apuesta y equipo) cambian todo: las cuentas, lo por jugar, lo ya jugado y las tablas por tipo y por liga.
+var _gk = null, _gkDet = {}, _gkPlayed = null, _gkPlayedMsg = '', _gkDay = '', _gkSort = 'hora', _gkRes = '',
+    _gkShown = 100, _gkOrd = { type: ['n', -1], league: ['n', -1] };
 function gkPct(v){ return v === null || v === undefined ? '—' : String(Math.round(v * 100)); }
 function gkUs(v){ return v === null || v === undefined ? '—' : (v > 0 ? '+' : '') + v; }
-function gkResult(r){
-  if (!r.result) return '<span class="muted">por jugar</span>';
-  var won = r.result === 'win' || r.result === 'half_win', lost = r.result === 'loss' || r.result === 'half_loss';
-  var h = won ? '✅ ganada' : lost ? '❌ perdida' : r.result === 'push' ? '↩️ devuelta' : '<span class="muted">sin datos</span>';
-  if ((won || lost) && r.profit !== null && r.profit !== undefined)
-    h += ' <span class="' + (r.profit >= 0 ? 'pos' : 'neg') + '">' + money(r.profit) + '</span>';
-  return h + (r.pa_paid ? ' <span title="PlayDoit la pagó por ir 2 goles arriba">⚡</span>' : '');
+function gkIsWon(res){ return res === 'win' || res === 'half_win'; }
+function gkIsLost(res){ return res === 'loss' || res === 'half_loss'; }
+function gkFilters(){
+  return { lg: el('gkleague').value, fam: el('gkfam').value, q: String(el('gkteam').value || '').toLowerCase() };
 }
-function gkNums(r){
-  return '🧠 <b>' + gkPct(r.logic) + '</b> de cada 100 <span class="muted">· lo normal ' + esc(r.normal || 'en su liga') + ' ' + gkPct(r.base) +
-         ' · las casas ' + gkPct(r.casas) + '</span>';
+function gkFiltered(){ var f = gkFilters(); return !!(f.lg || f.fam || f.q); }
+function gkPass(f, league, family, teams){
+  return (!f.lg || league === f.lg) && (!f.fam || family === f.fam) && (!f.q || String(teams).toLowerCase().indexOf(f.q) >= 0);
 }
-function gkRow(r, i){
-  var t = String(r.match).split(' vs ');
-  return '<div class="m"><div class="mr" onclick="openLogic(' + i + ')">' +
-    '<div class="time">' + mxtime(r.match_date) + '<span class="small muted">' + esc(r.league) + '</span></div>' +
+// Las cuentas de lo ya cobrado, con las reglas del veredicto (logic_board.record): sin los de la forma de antes;
+// contra las casas, solo los ganados o perdidos con su probabilidad. Los "por confirmar" y los que se juegan van
+// aparte (wait): cuentan cuando se cobran en la noche
+function gkStats(rows){
+  var s = { n: 0, won: 0, lost: 0, push: 0, priced: 0, units: 0, n_c: 0, won_c: 0, exp_c: 0, exp_logic: 0, wait: 0 }, i;
+  for (i = 0; i < rows.length; i++) {
+    var pk = rows[i].pick, res = pk.result, w = gkIsWon(res), l = gkIsLost(res);
+    if (pk.apart) continue;
+    if (pk.provisional || res === 'pending') { s.wait++; continue; }
+    if (!w && !l && res !== 'push') continue;                      // anulado o sin datos
+    s.n++;
+    if (w) s.won++;
+    if (l) s.lost++;
+    if (res === 'push') s.push++;
+    if (pk.profit !== null && pk.profit !== undefined) { s.priced++; s.units += pk.profit; }
+    if ((w || l) && pk.market !== null && pk.market !== undefined) {
+      s.n_c++; if (w) s.won_c++; s.exp_c += pk.market; s.exp_logic += pk.model || 0;
+    }
+  }
+  s.hit = s.won + s.lost ? s.won / (s.won + s.lost) : null;
+  s.extra = s.n_c ? Math.round(1000 * (s.won_c - s.exp_c) / s.n_c) / 10 : null;
+  return s;
+}
+// ── Por jugar: como Próximos (la barra local / empate / visitante de la lógica y, delgada, la de las casas) ──
+function gkRow(r, i, showDay){
+  var t = String(r.match).split(' vs '), b = r.bar || {}, xg = r.xg;
+  var started = new Date(r.match_date).getTime() <= new Date().getTime();
+  var tip = b.logic ? 'La lógica: ' + p100(b.logic[0]) + ' / ' + p100(b.logic[1]) + ' / ' + p100(b.logic[2]) +
+            (b.casas ? '  ·  Las casas: ' + p100(b.casas[0]) + ' / ' + p100(b.casas[1]) + ' / ' + p100(b.casas[2]) : '  ·  sin momios de las casas') +
+            (xg ? '  ·  Goles esperados: ' + xg[0].toFixed(1) + ' - ' + xg[1].toFixed(1) : '') : '';
+  var gap = r.casas === null || r.casas === undefined || r.logic === null || r.logic === undefined ? null :
+            Math.round(r.logic * 100) - Math.round(r.casas * 100);
+  return '<div class="m"><div class="mr gk" onclick="openLogic(' + i + ')">' +
+    '<div class="time">' + (showDay ? '<span class="small muted">' + shortDay(mxday(r.match_date)) + '</span>' : '') + mxtime(r.match_date) +
+    '<span class="small muted">' + esc(r.league) + '</span></div>' +
     '<div class="t h">' + esc(t[0]) + '</div>' +
-    '<div class="pbw small">' + gkNums(r) + '</div>' +
+    '<div class="pbw">' + (b.logic ? probBar(b.logic, false, tip) + probBar(b.casas, true, tip) : '') +
+    (xg ? '<div class="small muted" style="margin-top:3px;text-align:center" title="Goles esperados según la lógica">⚽ ' + xg[0].toFixed(1) + ' - ' + xg[1].toFixed(1) + '</div>' : '') + '</div>' +
     '<div class="t">' + esc(t[1] || '') + '</div>' +
     '<div class="pk" title="' + esc(r.reason || '') + '">' + r.icon + ' <b>' + esc(r.label) + '</b>' +
-    (r.us ? ' <span class="muted">' + esc(r.us) + '</span>' : '') + '</div>' +
-    '<div class="ic"></div></div>' +
-    '<div class="small muted" style="padding:0 14px 8px">' + esc(r.reason || '') + '</div>' +
+    (r.us ? ' <span class="muted">' + esc(r.us) + '</span>' : '') +
+    '<div class="small">🧠 <b>' + gkPct(r.logic) + '</b> de cada 100 <span class="muted">· las casas ' + gkPct(r.casas) +
+    (gap === null ? '' : ' (<span class="' + (gap >= 0 ? 'pos' : 'neg') + '">' + (gap >= 0 ? '+' : '') + gap + '</span>)') + '</span></div>' +
+    '<div class="small muted">lo normal ' + esc(r.normal || 'en su liga') + ' ' + gkPct(r.base) + '</div>' +
+    (started ? '<div class="small muted">● ya empezó</div>' : '') + '</div></div>' +
     '<div class="det" id="gkd' + i + '"></div></div>';
 }
 function gkVenue(name, v, where){
@@ -1318,60 +1353,255 @@ function logicDetailHtml(d, pick){
        rows + '</tbody></table>';
   return h + '</div>';
 }
+// Al abrir un partido: el porqué y cada apuesta según la lógica (/api/board/logic/<id>) y, abajo, los últimos
+// partidos de cada uno, su alineación y cómo juegan (/api/match, lo mismo que en Próximos)
+function gkDetailHtml(d, pick){
+  return (d.reason ? '<div class="small" style="margin-top:6px">💡 ' + esc(d.reason) + '</div>' : '') + logicDetailHtml(d, pick);
+}
+function gkMatchHtml(d){
+  return '<div class="small" style="margin:12px 0 6px"><b>📋 Sus últimos partidos</b> <span class="muted">· como en Próximos, es solo información</span></div>' +
+         '<div class="two">' + teamPanel(d.home) + teamPanel(d.away) + '</div>' + styleHtml(d);
+}
+function gkFill(boxId, id, pick, key, date){
+  var parts = { logic: null, match: null }, ck = 'gk|' + key + '|' + date;
+  var paint = function(){
+    var b = el(boxId);
+    if (b) b.innerHTML = (parts.logic === null ? '<div class="muted small">Cargando…</div>' : parts.logic) +
+                         (parts.match === null ? '<div class="muted small" style="margin-top:10px">Cargando sus últimos partidos…</div>' : parts.match);
+  };
+  if (!id) parts.logic = '';
+  else if (_gkDet[id]) parts.logic = _gkDet[id];
+  else getJSON('/api/board/logic/' + id, function(d){ parts.logic = _gkDet[id] = gkDetailHtml(d, pick); paint(); },
+               function(msg){ parts.logic = '<div class="muted small">' + esc(msg) + '</div>'; paint(); });
+  if (_detCache[ck]) parts.match = _detCache[ck];
+  else if (!key) parts.match = '';
+  else {
+    var p = String(key).split(' vs ');
+    getJSON('/api/match?home=' + encodeURIComponent(p[0]) + '&away=' + encodeURIComponent(p[1] || '') + '&date=' + encodeURIComponent(date),
+      function(d){ parts.match = _detCache[ck] = gkMatchHtml(d); paint(); }, function(){ parts.match = ''; paint(); });
+  }
+  paint();
+}
 function openLogic(i){
   var r = _gk && _gk.upcoming[i], box = el('gkd' + i);
   if (!r || !box) return;
   var row = box.parentNode;
   row.className = row.className.indexOf('open') >= 0 ? row.className.replace(' open', '') : row.className + ' open';
-  if (row.className.indexOf('open') < 0) return;
-  if (_gkDet[r.id]) { box.innerHTML = _gkDet[r.id]; return; }
-  box.innerHTML = '<div class="muted small">Cargando…</div>';
-  getJSON('/api/board/logic/' + r.id, function(d){ _gkDet[r.id] = logicDetailHtml(d, r); var b2 = el('gkd' + i); if (b2) b2.innerHTML = _gkDet[r.id]; },
-    function(msg){ box.innerHTML = '<div class="muted small">' + esc(msg) + '</div>'; });
+  if (row.className.indexOf('open') >= 0) gkFill('gkd' + i, r.id, r, r.key, r.match_date);
 }
-function gkFamRow(x){
-  return '<tr><td>' + x.icon + ' ' + esc(x.family) + '</td><td>' + x.won + '-' + x.lost + '</td><td>' + p100(x.hit) + '</td><td>' +
-         (x.n_c ? x.won_c + ' de ' + x.n_c + ' <span class="muted">(esperaban ' + x.exp_c.toFixed(1) + ')</span>' : '—') + '</td><td>' +
-         (x.priced ? _units(x.units) + ' <span class="muted small">en ' + x.priced + '</span>' : '—') + '</td></tr>';
+function gkUpRows(){
+  var f = gkFilters(), now = new Date().getTime(), out = [], i;
+  for (i = 0; _gk && i < _gk.upcoming.length; i++) {
+    var u = _gk.upcoming[i];
+    if (_gkPlayed && new Date(u.match_date).getTime() <= now) continue;    // ya empezó: está en «Ya jugados», con su marcador
+    if (gkPass(f, u.league, u.family, u.match)) out.push(i);
+  }
+  return out;
+}
+function gkSortKey(u){
+  if (_gkSort === 'firme') return -(u.logic || 0);
+  if (_gkSort === 'casas') return u.casas === null || u.casas === undefined || u.logic === null || u.logic === undefined ? 9 : u.casas - u.logic;
+  if (_gkSort === 'momio') return -(u.odds || 0);
+  return 0;
+}
+function gkSetDay(d){ _gkDay = d; renderGkUp(); }
+function renderGkUp(){
+  if (!_gk) return;
+  var idx = gkUpRows(), days = [], seen = {}, list = [], byTime = _gkSort === 'hora', h = '', last = '', i, d;
+  for (i = 0; i < idx.length; i++) { d = mxday(_gk.upcoming[idx[i]].match_date); if (!(d in seen)) { seen[d] = 0; days.push(d); } seen[d]++; }
+  if (_gkDay && !(_gkDay in seen)) _gkDay = '';
+  var bar = '<span class="pill' + (_gkDay ? '' : ' on') + '" onclick="gkSetDay(\'\')">Todos · ' + idx.length + '</span>';
+  for (i = 0; i < days.length; i++)
+    bar += '<span class="pill' + (_gkDay === days[i] ? ' on' : '') + '" onclick="gkSetDay(\'' + days[i] + '\')">' + dayLabel(days[i]) + ' · ' + seen[days[i]] + '</span>';
+  el('gkdays').innerHTML = idx.length ? bar : '';
+  for (i = 0; i < idx.length; i++) if (!_gkDay || mxday(_gk.upcoming[idx[i]].match_date) === _gkDay) list.push(idx[i]);
+  if (!byTime) list.sort(function(a, b){ return (gkSortKey(_gk.upcoming[a]) - gkSortKey(_gk.upcoming[b])) || (a - b); });
+  for (i = 0; i < list.length; i++) {
+    var u = _gk.upcoming[list[i]];
+    d = mxday(u.match_date);
+    if (byTime && d !== last) { h += '<div class="day">' + dayLabel(d) + '</div>'; last = d; }
+    h += gkRow(u, list[i], !byTime);
+  }
+  el('gknext').innerHTML = h || '<div class="muted">' + (gkFiltered() ? 'Sin partidos por jugar con estos filtros.' :
+    'No hay partidos por jugar con pick por lógica: se arman en el morning y en el evening.') + '</div>';
+  el('gkupn').textContent = '· ' + list.length + (list.length === 1 ? ' partido' : ' partidos');
+}
+// ── Ya jugados: como Partidos (marcador, córners, tarjetas y el pick con ✅/❌) ──
+function gkPlayedRows(){
+  var f = gkFilters(), out = [], i;
+  for (i = 0; _gkPlayed && i < _gkPlayed.length; i++) {
+    var r = _gkPlayed[i];
+    if (gkPass(f, r.league, r.pick.family, r.home + ' ' + r.away)) out.push(i);
+  }
+  return out;
+}
+function gkRowsOf(idx){ var out = [], i; for (i = 0; i < idx.length; i++) out.push(_gkPlayed[idx[i]]); return out; }
+function gkResKey(pk){ return gkIsWon(pk.result) ? 'won' : gkIsLost(pk.result) ? 'lost' : pk.result === 'pending' ? 'wait' : 'other'; }
+function gkPlayedPick(pk){
+  var res = pk.result, w = gkIsWon(res), l = gkIsLost(res);
+  var tip = (pk.kind || pk.label) + ' · de cada 100: la lógica ' + gkPct(pk.model) + ', las casas ' + gkPct(pk.market) +
+            (pk.provisional ? (pk.decided_live ? ' · ya se decidió con el marcador en vivo: cuenta cuando se cobre en la noche' :
+                                                 ' · por confirmar: ya terminó, cuenta cuando se cobre en la noche') : '') +
+            (res === 'pending' ? ' · esperando el resultado' : '') +
+            (pk.apart ? ' · salió con su liga y la Champions revueltas: no cuenta' : '');
+  var cash = (w || l) && pk.profit !== null && pk.profit !== undefined ?
+             ' <span class="' + (pk.profit >= 0 ? 'pos' : 'neg') + '">' + (pk.apart ? '(' + money(pk.profit) + ')' : money(pk.profit)) + '</span>' : '';
+  return '<span title="' + esc(tip) + '">' + (w ? '✅' : l ? '❌' : res === 'push' ? '↩️' : '⏳') + ' ' + famIcon(pk.family) + ' ' + esc(pk.label) + cash +
+         (pk.pa_paid ? ' <span title="PlayDoit la pagó por ir 2 goles arriba">⚡</span>' : '') + '</span>' +
+         (pk.provisional ? '<div class="small muted">' + (pk.decided_live ? 'ya se decidió en juego' : 'por confirmar') + '</div>' : '') +
+         (pk.apart ? '<div class="small muted">forma de antes, no cuenta</div>' : '');
+}
+function gkPlayedRow(r, i){
+  var pk = r.pick, done = gkIsWon(pk.result) || gkIsLost(pk.result) || pk.result === 'push';
+  var score = r.score ? r.score[0] + ' - ' + r.score[1] + liveTag(r.live) :
+              r.live && r.live.status === 'postponed' ? liveTag(r.live) :
+              done ? '<span class="muted" title="Su marcador no está en la lista de partidos">—</span>' :
+              '<span class="muted" title="Ya empezó; el marcador llega en unos minutos">⏳</span>';
+  return '<tr class="r" onclick="openGkPlayed(' + i + ')"><td class="hide-sm muted small">' + esc(r.league) + '</td><td style="text-align:right">' + esc(r.home) +
+         '</td><td class="sc">' + score + '</td><td>' + esc(r.away) + '</td><td>' +
+         (r.corners ? r.corners[0] + '-' + r.corners[1] : '<span class="muted">—</span>') + '</td><td class="hide-sm">' +
+         (r.cards === null || r.cards === undefined ? '<span class="muted">—</span>' : r.cards) + '</td>' +
+         '<td class="small">' + gkPlayedPick(pk) + '</td><td>' + gkPct(pk.model) + '</td><td>' + gkPct(pk.market) + '</td>' +
+         '<td class="hide-sm nw">' + esc(pk.us || '—') + '</td></tr>' +
+         '<tr id="gkpr' + i + '" style="display:none"><td colspan="10"><div id="gkpd' + i + '"></div></td></tr>';
+}
+function openGkPlayed(i){
+  var row = el('gkpr' + i), r = _gkPlayed && _gkPlayed[i];
+  if (!row || !r) return;
+  var show = row.style.display === 'none';
+  row.style.display = show ? '' : 'none';
+  if (show) gkFill('gkpd' + i, r.pick.id, { market: r.pick.mkt }, r.key, r.date + 'T00:00:00Z');
+}
+function gkSetRes(v){ _gkRes = v; _gkShown = 100; renderGkPlayed(); }
+function renderGkPlayed(){
+  var body = el('gkplayed'), i, h = '', last = '';
+  if (!_gkPlayed) {
+    body.innerHTML = '<tr><td colspan="10" class="muted">' + esc(_gkPlayedMsg || 'Cargando…') + '</td></tr>';
+    el('gkres').innerHTML = ''; el('gkmore').style.display = 'none'; el('gkpn').textContent = '';
+    return;
+  }
+  var base = gkPlayedRows(), c = { '': base.length, won: 0, lost: 0, wait: 0 }, list = [];
+  for (i = 0; i < base.length; i++) { var k = gkResKey(_gkPlayed[base[i]].pick); if (k in c) c[k]++; }
+  if (_gkRes && !c[_gkRes]) _gkRes = '';
+  for (i = 0; i < base.length; i++) if (!_gkRes || gkResKey(_gkPlayed[base[i]].pick) === _gkRes) list.push(base[i]);
+  var pills = [['', 'Todos'], ['won', '✅ Ganados'], ['lost', '❌ Perdidos'], ['wait', '⏳ Jugándose o sin resultado']], bar = '';
+  for (i = 0; i < pills.length; i++)
+    if (!pills[i][0] || c[pills[i][0]])
+      bar += '<span class="pill' + (_gkRes === pills[i][0] ? ' on' : '') + '" onclick="gkSetRes(\'' + pills[i][0] + '\')">' + pills[i][1] + ' · ' + c[pills[i][0]] + '</span>';
+  el('gkres').innerHTML = base.length ? bar : '';
+  for (i = 0; i < list.length && i < _gkShown; i++) {
+    var r = _gkPlayed[list[i]];
+    if (r.date !== last) { h += '<tr class="dh"><td colspan="10">' + dayLabel(r.date) + '</td></tr>'; last = r.date; }
+    h += gkPlayedRow(r, list[i]);
+  }
+  body.innerHTML = h || '<tr><td colspan="10" class="muted">' + (gkFiltered() ? 'Sin partidos jugados con estos filtros.' :
+    'Todavía no hay picks por lógica jugados.') + '</td></tr>';
+  el('gkmore').style.display = list.length > _gkShown ? 'block' : 'none';
+  el('gkpn').textContent = '· ' + list.length + (list.length === 1 ? ' partido' : ' partidos');
+}
+// ── Las cuentas: arriba (con los filtros) y por tipo de apuesta y por liga (los títulos ordenan) ──
+function renderGkVerdict(){
+  if (!_gk) return;
+  var v = esc(_gk.verdict + (_gk.old && _gk.old.note ? ' ' + _gk.old.note : ''));
+  if (gkFiltered() && _gkPlayed) {
+    var s = gkStats(gkRowsOf(gkPlayedRows()));
+    v = '<b>Con estos filtros:</b> ' + (s.n_c ? 'la lógica ganó ' + s.won_c + ' de ' + s.n_c + ' con momio de las casas y ellas esperaban ' +
+        s.exp_c.toFixed(1) + ' (' + (s.extra > 0 ? '+' : '') + s.extra + ' de cada 100).' + (s.n_c < 30 ? ' Con menos de 30 todavía no dice mucho.' : '') :
+        'todavía no hay cobrados con momio de las casas.') + ' <span class="muted">En total: ' + v + '</span>';
+  }
+  el('gkverdict').innerHTML = v;
+}
+function renderGkKpis(){
+  var box = el('gkkpis');
+  if (!_gkPlayed) { box.innerHTML = '<div class="muted small">' + esc(_gkPlayedMsg || 'Cargando…') + '</div>'; return; }
+  var s = gkStats(gkRowsOf(gkPlayedRows()));
+  box.innerHTML = kpi(s.n, 'Cobrados') + kpi(s.won, '✅ Ganados', 'pos') + kpi(s.lost, '❌ Perdidos', 'neg') + kpi(p100(s.hit), 'Acierto') +
+    kpi(s.n_c ? s.won_c + ' de ' + s.n_c : '—', 'Ganados con momio de las casas (ellas esperaban ' + s.exp_c.toFixed(1) + ')') +
+    kpi(s.extra === null ? '—' : (s.extra > 0 ? '+' : '') + s.extra, 'De cada 100, de más contra las casas', (s.extra || 0) >= 0 ? 'pos' : 'neg') +
+    kpi(s.priced ? money(s.units) : '—', 'Apostando ' + stakeTxt() + ' a cada uno al momio de PlayDoit', s.units >= 0 ? 'pos' : 'neg') +
+    (s.wait ? kpi(s.wait, '⏳ Jugándose o por confirmar: cuentan cuando se cobran en la noche') : '');
+  el('gkfilt').textContent = gkFiltered() ? '· con los filtros' : '';
+}
+function gkGroups(rows, keyOf){
+  var by = {}, order = [], out = [], i, k;
+  for (i = 0; i < rows.length; i++) { k = keyOf(rows[i]); if (!(k in by)) { by[k] = []; order.push(k); } by[k].push(rows[i]); }
+  for (i = 0; i < order.length; i++) { var s = gkStats(by[order[i]]); s.name = order[i]; if (s.n) out.push(s); }
+  return out;
+}
+var GK_COLS = [['name', ''], ['n', 'G-P'], ['hit', 'Acierto'], ['extra', 'Contra las casas'], ['units', 'Apostando']];
+function gkSortBy(t, col){
+  var o = _gkOrd[t];
+  _gkOrd[t] = [col, o[0] === col ? -o[1] : (col === 'name' ? 1 : -1)];
+  renderGkTables();
+}
+function gkOrder(list, o){
+  list.sort(function(a, b){
+    var x = a[o[0]], y = b[o[0]];
+    if (o[0] === 'name') return o[1] * String(x).localeCompare(String(y), 'es');
+    if ((x === null || x === undefined) !== (y === null || y === undefined)) return x === null || x === undefined ? 1 : -1;   // sin dato, al final
+    return o[1] * ((x || 0) - (y || 0)) || b.n - a.n;
+  });
+  return list;
+}
+function gkTable(t, list, title, headId, bodyId){
+  var o = _gkOrd[t], i, h = '<tr>', b = '';
+  for (i = 0; i < GK_COLS.length; i++) {
+    var on = o[0] === GK_COLS[i][0];
+    h += '<th class="' + (on ? 'on' : '') + '" onclick="gkSortBy(\'' + t + '\', \'' + GK_COLS[i][0] + '\')"' +
+         (i === 1 ? ' title="Ganados - perdidos (ordena por cuántos)"' : i === 3 ? ' title="Cuántos ganó contra cuántos esperaban las casas"' : '') + '>' +
+         (i ? GK_COLS[i][1] : title) + (i === 4 ? ' ' + stakeTxt() : '') + (on ? (o[1] > 0 ? ' ▲' : ' ▼') : '') + '</th>';
+  }
+  el(headId).innerHTML = h + '</tr>';
+  gkOrder(list, o);
+  for (i = 0; i < list.length; i++) {
+    var s = list[i];
+    b += '<tr' + (s.n < 5 ? ' class="few" title="Pocos: menos de 5 cobrados, todavía no dice mucho"' : '') + '><td>' +
+         (t === 'type' ? famIcon(s.name) + ' ' : '') + esc(s.name) + '</td><td class="sc">' + s.won + '-' + s.lost + '</td><td>' + p100(s.hit) + '</td><td class="vs">' +
+         (s.n_c ? s.won_c + ' de ' + s.n_c + ' <span class="muted">(esperaban ' + s.exp_c.toFixed(1) + ')</span>' : '—') + '</td><td>' +
+         (s.priced ? _units(s.units) : '—') + '</td></tr>';
+  }
+  el(bodyId).innerHTML = b || '<tr><td colspan="5" class="muted">' + (_gkPlayed ? 'Todavía no hay cobrados' + (gkFiltered() ? ' con estos filtros.' : '.') : 'Cargando…') + '</td></tr>';
+}
+function renderGkTables(){
+  var rows = _gkPlayed ? gkRowsOf(gkPlayedRows()) : [];
+  gkTable('type', gkGroups(rows, function(r){ return r.pick.family || '—'; }), 'Por tipo de apuesta', 'gktypeh', 'gktype');
+  gkTable('league', gkGroups(rows, function(r){ return r.league || '—'; }), 'Por liga', 'gkleagueh', 'gkleagues');
+}
+function gkFillLeagues(){
+  var seen = {}, list = [], i, lg;
+  for (i = 0; _gk && i < _gk.upcoming.length; i++) { lg = _gk.upcoming[i].league; if (lg && !seen[lg]) { seen[lg] = 1; list.push(lg); } }
+  for (i = 0; _gkPlayed && i < _gkPlayed.length; i++) { lg = _gkPlayed[i].league; if (lg && !seen[lg]) { seen[lg] = 1; list.push(lg); } }
+  fillSelect('gkleague', list.sort(function(a, b){ return a.localeCompare(b, 'es'); }));
+}
+function renderGkAll(){
+  el('gkclear').style.display = gkFiltered() ? '' : 'none';
+  renderGkVerdict(); renderGkKpis(); renderGkUp(); renderGkPlayed(); renderGkTables();
 }
 function renderLogic(){
   if (!_gk) return;
-  var i, h = '', lastDay = '', r = _gk.rules, a = _gk.record.all;
-  el('gkrule').innerHTML = '<b>Cómo piensa:</b> no mira lo que dicen las casas. Los goles salen de lo que mete y recibe cada uno en su cancha ' +
+  var r = _gk.rules;
+  el('gkrule').innerHTML = 'No mira lo que dicen las casas. Los goles salen de lo que mete y recibe cada uno en su cancha ' +
     '(el local en casa y el visitante fuera, sus últimos ' + r.venue_n + ') contra lo normal de su liga, mitad y mitad con lo que espera el programa; ' +
     'entre ellos (con ' + r.h2h_min + ' partidos o más) mueve un poco, nunca más de ' + Math.round(r.h2h_max * 100) + ' de cada 100. Con eso se simula el partido ' +
     '(todos los marcadores posibles): goles, ambos anotan, ganador y doble oportunidad. Córners y tarjetas: lo que saca y le sacan a cada uno contra su liga, ' +
     'y la rivalidad entre ellos. En la Champions, cada uno se mide contra su propia liga, se ajusta con cómo les va en Europa a los de esa liga ' +
     'y cuenta aparte lo que lleva en la Champions esta temporada. <b>El pick es el más firme:</b> de lo que sale ' + Math.round(r.firm_min * 100) + ' de cada 100 o más (hasta ' +
     Math.round(r.firm_max * 100) + ', y a ' + esc(r.min_odds_us) + ' o mejor si PlayDoit lo paga), donde el partido más se sale de lo normal de su liga. ' +
-    'Las casas y el momio de PlayDoit se ven al lado solo para comparar. <b>No es para apostar, no cambia el 🎯 y no llega a Telegram:</b> sirve para medir si la lógica le gana a las casas.';
-  for (i = 0; i < _gk.upcoming.length; i++) {
-    var u = _gk.upcoming[i], d = mxday(u.match_date);
-    if (d !== lastDay) { h += '<div class="day">' + dayLabel(d) + '</div>'; lastDay = d; }
-    h += gkRow(u, i);
-  }
-  el('gknext').innerHTML = h || '<div class="muted">No hay partidos por jugar con pick por lógica: se arman en el morning y en el evening.</div>';
-  el('gkverdict').textContent = _gk.verdict + (_gk.old && _gk.old.note ? ' ' + _gk.old.note : '');
-  el('gkkpis').innerHTML = kpi(a.n, 'Cobrados') + kpi(a.won, '✅ Ganados', 'pos') + kpi(a.lost, '❌ Perdidos', 'neg') + kpi(p100(a.hit), 'Acierto') +
-    kpi(a.n_c ? a.won_c + ' de ' + a.n_c : '—', 'Ganados con momio de las casas (esperaban ' + a.exp_c.toFixed(1) + ')') +
-    kpi(a.extra_pts === null ? '—' : (a.extra_pts > 0 ? '+' : '') + a.extra_pts, 'De cada 100, de más contra las casas', (a.extra_pts || 0) >= 0 ? 'pos' : 'neg') +
-    kpi(a.priced ? money(a.units) : '—', 'Apostando ' + stakeTxt() + ' a cada uno al momio de PlayDoit', a.units >= 0 ? 'pos' : 'neg');
-  var fr = '';
-  for (i = 0; i < _gk.record.by_family.length; i++) fr += gkFamRow(_gk.record.by_family[i]);
-  el('gkfam').innerHTML = fr || '<tr><td colspan="5" class="muted">Todavía no hay picks por lógica cobrados: se cobran en la noche.</td></tr>';
-  var hr = '';
-  for (i = 0; i < _gk.history.length; i++) {
-    var x = _gk.history[i];
-    hr += '<tr><td class="nw">' + shortDate(mxday(x.match_date)) + '</td><td>' + esc(x.match) + '</td><td>' + x.icon + ' ' + esc(x.label) +
-          (x.old ? ' <span class="muted small" title="Salió con su liga y la Champions revueltas: no cuenta arriba">(forma de antes)</span>' : '') + '</td><td>' + gkPct(x.logic) +
-          '</td><td>' + gkPct(x.casas) + '</td><td class="nw">' + esc(x.us || '—') + '</td><td class="nw">' + gkResult(x) + '</td></tr>';
-  }
-  el('gkhist').innerHTML = hr || '<tr><td colspan="7" class="muted">Todavía no hay picks por lógica cobrados.</td></tr>';
+    'Las casas y el momio de PlayDoit se ven al lado solo para comparar.';
+  gkFillLeagues();
+  renderGkAll();
 }
-function loadLogic(){
+function loadLogic(fresh){
   getJSON('/api/board/logic', function(d){ _gk = d; _gkDet = {}; renderLogic(); },
     function(msg){ el('gknext').innerHTML = '<div class="muted">' + esc(msg) + '</div>'; });
+  getJSON('/api/board/logic/played' + (fresh ? '?fresh=1' : ''), function(d){ _gkPlayed = d.rows || []; _gkPlayedMsg = ''; gkFillLeagues(); renderGkAll(); },
+    function(msg){ _gkPlayedMsg = msg; if (!_gkPlayed) renderGkAll(); });
 }
+el('gkleague').onchange = el('gkfam').onchange = function(){ _gkShown = 100; renderGkAll(); };
+el('gkteam').onkeyup = function(){ _gkShown = 100; renderGkAll(); };
+el('gksort').onchange = function(){ _gkSort = this.value; renderGkUp(); };
+el('gkmore').onclick = function(){ _gkShown += 100; renderGkPlayed(); };
+el('gkclear').onclick = function(){ el('gkleague').value = ''; el('gkfam').value = ''; el('gkteam').value = ''; _gkShown = 100; renderGkAll(); };
 
 // ── Castigados (v2.27.0, 10-dic-26) ──
 // El dueño: "que ya no aparezcan en los resultados principales si no que en el dashboard aparezcan en los
