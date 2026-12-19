@@ -8,6 +8,7 @@ Funciones puras; las consultas están en dashboard/app.py (api_board_logic), que
 vuelve a leer la tabla cuando cambió (plan gratis de Neon).
 """
 
+import json
 import math
 
 import pandas as pd
@@ -53,18 +54,51 @@ def is_old(league, match_date) -> bool:
     return bool(t < pd.Timestamp(OLD_CROSS_UNTIL, tz="UTC"))
 
 
+def _json(v):
+    if isinstance(v, str):
+        try:
+            return json.loads(v)
+        except ValueError:
+            return None
+    return v
+
+
+def bar_1x2(x) -> dict | None:
+    """La barra local / empate / visitante de un pick por lógica (v2.29.0): lo que ve la lógica y lo que ven las
+    casas. x: [[mercado, lógica, casas], …] de facts.markets (home_win, draw, away_win), como lo arma
+    _LOGIC_UP_SQL. Sin los tres de la lógica, no hay barra; sin los tres de las casas, solo la de la lógica."""
+    by = {str(m[0]): m for m in (_json(x) or []) if isinstance(m, (list, tuple)) and len(m) >= 3}
+    keys = ("home_win", "draw", "away_win")
+    if not all(k in by for k in keys):
+        return None
+    logic, casas = [_num(by[k][1]) for k in keys], [_num(by[k][2]) for k in keys]
+    if any(v is None for v in logic):
+        return None
+    return {"logic": [round(v, 3) for v in logic],
+            "casas": [round(v, 3) for v in casas] if all(v is not None for v in casas) else None}
+
+
+def _xg(x) -> list | None:
+    x = _json(x)
+    if not isinstance(x, (list, tuple)) or len(x) != 2 or any(_num(v) is None for v in x):
+        return None
+    return [round(_num(v), 2) for v in x]
+
+
 def pick_row(r: dict) -> dict:
     """Un pick por lógica como lo muestra la pestaña."""
     from src.models.logic_picks import CROSS_LEAGUES
     cup = r.get("league") in CROSS_LEAGUES
     return {"old": is_old(r.get("league"), r.get("match_date")),
             "normal": f"en la {league_name(r['league'])}" if cup else "en su liga",
-            "id": int(r["id"]), "match": r.get("display") or r["match"], "match_date": _iso(r["match_date"]),
+            "id": int(r["id"]), "match": r.get("display") or r["match"], "key": str(r["match"]).lower(),
+            "match_date": _iso(r["match_date"]),
             "league": league_name(r["league"]) if r.get("league") else "", "market": r["market"],
             "label": r["label"], "family": r["family"], "icon": ICON.get(r.get("family"), "🧠"),
             "logic": _num(r.get("logic_prob")), "base": _num(r.get("base_prob")), "casas": _num(r.get("casas_prob")),
-            "us": _us(r.get("playdoit_odds")), "reason": r.get("reason"), "result": r.get("result"),
-            "profit": _num(r.get("profit")), "pa_paid": _num(r.get("pa_paid")) == 1}
+            "us": _us(r.get("playdoit_odds")), "odds": _num(r.get("playdoit_odds")), "reason": r.get("reason"),
+            "result": r.get("result"), "profit": _num(r.get("profit")), "pa_paid": _num(r.get("pa_paid")) == 1,
+            "bar": bar_1x2(r.get("x1x2")), "xg": _xg(r.get("xg"))}
 
 
 def record(fams: list) -> dict:
@@ -134,16 +168,23 @@ def verdict(all_: dict) -> str:
             f"esperaban" + (f" y deja {per:+.1f} por cada 100 apostados." if per is not None else "."))
 
 
-def logic_board(upcoming: list, history: list, fams: list) -> dict:
-    """upcoming: los picks por jugar (con su porqué); history: los ya cobrados de los últimos días; fams: el
-    resumen por familia desde el primero."""
+def logic_board(upcoming: list, fams: list) -> dict:
+    """upcoming: los picks por jugar (con su porqué y su barra); fams: el resumen por familia desde el primero.
+    Lo ya jugado, con su marcador, va aparte (played_rows, v2.29.0)."""
     from src.models.logic_picks import OLD_CROSS_UNTIL
     rec = record(fams)
     old = old_record(fams)
     return {"old": {**old, "note": old_note(old, OLD_CROSS_UNTIL)},
             "upcoming": [pick_row(r) for r in sorted(upcoming, key=lambda r: (str(_iso(r["match_date"])), r["match"]))],
-            "history": [pick_row(r) for r in sorted(history, key=lambda r: str(_iso(r["match_date"])), reverse=True)],
             "record": rec, "verdict": verdict(rec["all"])}
+
+
+def played_rows(rows: list) -> list:
+    """«Ya jugados» de la pestaña (v2.29.0, 18-dic-26): las filas de logic_rows (la forma de una fila de Partidos:
+    marcador, córners, tarjetas, en vivo y ✅/❌), del más reciente al más viejo. El dueño: "que sea parecido al de
+    los partidos normales, con filtros y ordenados, también con sus estadísticas"."""
+    return sorted(rows, key=lambda r: (str(r["pick"].get("kick") or r.get("date")), r.get("home") or ""),
+                  reverse=True)
 
 
 # ─────────────────────────────────────────────────────────────
@@ -210,7 +251,11 @@ def logic_rows(rows: list, picks: list, now=None) -> dict:
         info = {"label": p["label"], "family": p.get("family"), "kind": kind_label(p["market"]),
                 "result": result or "pending", "profit": _num(p.get("profit")), "rule": False,
                 "model": _num(p.get("logic_prob")), "market": _num(p.get("casas_prob")),
-                "old_model": False, "low": False, "apart": is_old(p.get("league"), when)}
+                "old_model": False, "low": False, "apart": is_old(p.get("league"), when),
+                # para «Ya jugados» de la pestaña (v2.29.0): abrir el partido, el momio y la hora
+                "id": int(p["id"]) if _num(p.get("id")) is not None else None, "mkt": p["market"],
+                "us": _us(p.get("playdoit_odds")),
+                "pa_paid": _num(p.get("pa_paid")) == 1, "kick": _iso(when)}
         raw = {"market": p["market"], "playdoit_odds": p.get("playdoit_odds"),
                "model_prob": p.get("logic_prob"), "market_prob": p.get("casas_prob")}
         near = [r for r in index.get(str(p["match"]).lower(), []) if abs((pd.Timestamp(r["date"]) -

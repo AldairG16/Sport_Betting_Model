@@ -1122,7 +1122,15 @@ _LOGIC_CACHE: dict = {"ver": None, "data": None}
 _LOGIC_VERSION_SQL = "SELECT COUNT(*) AS n, MAX(picked_at) AS p, MAX(resolved_at) AS r FROM logic_picks"
 _LOGIC_COLS = ("id, match, match_date, league, display, market, label, family, logic_prob, base_prob, casas_prob, "
                "playdoit_odds, result, profit, pa_paid")
-LOGIC_HISTORY_DAYS = 14
+# v2.29.0 (18-dic-26): la barra local / empate / visitante de la lógica y de las casas y los goles esperados salen de
+# facts dentro de Neon: viajan 8 números por partido, no los ~3.4 KB de facts (plan gratis)
+_LOGIC_UP_SQL = f"""
+    SELECT {_LOGIC_COLS}, reason,
+           (SELECT jsonb_agg(jsonb_build_array(x->>0, x->3, x->5)) FROM jsonb_array_elements(facts->'markets') x
+             WHERE x->>0 IN ('home_win', 'draw', 'away_win')) AS x1x2,
+           facts->'goals'->'logic' AS xg
+    FROM logic_picks WHERE match_date > NOW() - INTERVAL '3 hours' AND result IS NULL
+"""
 # los 9 de Champions del 9-dic salieron con la forma de antes (su liga y la Champions revueltas): van aparte
 # en la misma consulta (old), sin otra lectura (logic_picks.OLD_CROSS_UNTIL, 9-dic-26)
 _LOGIC_FAMILY_SQL = """
@@ -1144,8 +1152,8 @@ _LOGIC_FAMILY_SQL = """
 
 @app.route("/api/board/logic")
 def api_board_logic():
-    """La pestaña «Por lógica»: lo por jugar con su porqué, lo cobrado de los últimos LOGIC_HISTORY_DAYS días y
-    cómo le va contra las casas desde el primero (dashboard/logic_board.py)."""
+    """La pestaña «Por lógica»: lo por jugar con su porqué y su barra, y cómo le va contra las casas desde el
+    primero (dashboard/logic_board.py). Lo ya jugado, con su marcador: /api/board/logic/played."""
     from dashboard.logic_board import logic_board
     from src.models import logic_picks as _lp
     ver = _q(_LOGIC_VERSION_SQL, optional=True)
@@ -1153,19 +1161,28 @@ def api_board_logic():
         return _no_data("Todavía no hay picks por lógica: se guardan desde el primer morning de v2.23.0.")
     key = tuple(str(x) for x in ver.iloc[0].tolist())
     if _LOGIC_CACHE["ver"] != key or _LOGIC_CACHE["data"] is None:
-        up = _q(f"SELECT {_LOGIC_COLS}, reason FROM logic_picks WHERE match_date > NOW() - INTERVAL '3 hours' "
-                f"AND result IS NULL")
-        hist = _q(f"SELECT {_LOGIC_COLS} FROM logic_picks WHERE result IS NOT NULL "
-                  f"AND match_date > NOW() - make_interval(days => :d)", {"d": LOGIC_HISTORY_DAYS})
+        up = _q(_LOGIC_UP_SQL)
         fams = _q(_LOGIC_FAMILY_SQL, {"cross": list(_lp.CROSS_LEAGUES), "old": _lp.OLD_CROSS_UNTIL})
         if g.get("partial"):
             return _no_data()
-        _LOGIC_CACHE.update(ver=key, data=logic_board(up.to_dict("records"), hist.to_dict("records"),
-                                                      fams.to_dict("records")))
+        _LOGIC_CACHE.update(ver=key, data=logic_board(up.to_dict("records"), fams.to_dict("records")))
     return jsonify({"ok": True, **_LOGIC_CACHE["data"],
                     "rules": {"firm_min": _lp.FIRM_MIN, "firm_max": _lp.FIRM_MAX, "min_odds_us": _odds_us(_lp.MIN_ODDS),
-                              "venue_n": _lp.VENUE_N, "h2h_min": _lp.H2H_MIN, "h2h_max": _lp.H2H_MAX_W,
-                              "history_days": LOGIC_HISTORY_DAYS}})
+                              "venue_n": _lp.VENUE_N, "h2h_min": _lp.H2H_MIN, "h2h_max": _lp.H2H_MAX_W}})
+
+
+@app.route("/api/board/logic/played")
+def api_board_logic_played():
+    """«Ya jugados» de la pestaña Por lógica (v2.29.0, 18-dic-26): cada pick ya empezado desde el primero, con la
+    forma de una fila de Partidos (marcador, córners, tarjetas, en vivo y ✅/❌, también "por confirmar" y "ya se
+    decidió en juego"). Usa las mismas lecturas guardadas que Resultados (_past_rows y _logic_all): no lee nada
+    que Resultados o Partidos no lean ya."""
+    from dashboard.logic_board import played_rows
+    rows = _past_rows()
+    logic, _ = _logic_input(rows, pd.Timestamp.now(tz="UTC"))
+    if logic is None or g.get("partial"):
+        return _no_data("No se pudieron leer los picks por lógica ya jugados.")
+    return jsonify({"ok": True, "rows": played_rows(logic["rows"]), "since": logic["since"]})
 
 
 @app.route("/api/board/logic/<int:pick_id>")
@@ -1186,8 +1203,8 @@ def api_board_logic_one(pick_id: int):
 # y solo se vuelven a leer cuando la tabla cambió; en el mismo minuto ni siquiera se pregunta (plan gratis de Neon).
 _LOGIC_ALL: dict = {"ver": None, "at": 0.0, "rows": None}
 LOGIC_ALL_TTL_S = 60
-_LOGIC_ALL_COLS = ("match, match_date, league, display, market, label, family, logic_prob, casas_prob, playdoit_odds, "
-                   "result, profit")
+_LOGIC_ALL_COLS = ("id, match, match_date, league, display, market, label, family, logic_prob, casas_prob, "
+                   "playdoit_odds, result, profit, pa_paid")
 
 
 def _logic_all() -> list | None:
@@ -1521,6 +1538,10 @@ PAGE = """<!DOCTYPE html>
   /* por liga */
   #lhead th { cursor:pointer; user-select:none; white-space:normal; vertical-align:bottom; } #lhead th.on { color:var(--text); }
   #tab-ligas .tbl { overflow-x:auto; }
+  /* por lógica (v2.29.0): los títulos de sus tablas ordenan */
+  #gktypeh th, #gkleagueh th { cursor:pointer; user-select:none; } #gktypeh th.on, #gkleagueh th.on { color:var(--text); }
+  #tab-logica .grid2 .tbl { overflow-x:auto; align-self:start; } #tab-logica td.vs { white-space:nowrap; }
+  .mr.gk { grid-template-columns:58px minmax(0,1fr) 210px minmax(0,1fr) 255px; }
   .wl { display:inline-flex; width:64px; height:8px; border-radius:4px; overflow:hidden; vertical-align:middle;
         background:var(--line); margin-right:6px; }
   .wl .w { background:var(--green); } .wl .l { background:var(--red); }
@@ -1532,6 +1553,7 @@ PAGE = """<!DOCTYPE html>
     .mr { grid-template-columns:48px minmax(0,1fr) minmax(0,1fr); }
     .mr .pbw { grid-column:1 / -1; order:5; }
     .mr .pk { grid-column:1 / 3; order:6; } .mr .ic { order:7; }
+    .mr.gk { grid-template-columns:48px minmax(0,1fr) minmax(0,1fr); } .mr.gk .pk { grid-column:1 / -1; }
     .two, .grid2 { grid-template-columns:1fr; }
     #tab-ligas th, #tab-ligas td { padding:5px 3px; } #tab-ligas tr.sub td { padding-left:14px; }
     .hide-sm { display:none; }
@@ -1585,17 +1607,48 @@ PAGE = """<!DOCTYPE html>
 </div>
 
 <div class="pane" id="tab-logica">
-  <div class="small muted" id="gkrule" style="margin-bottom:8px"></div>
-  <div class="day">Por jugar</div>
-  <div id="gknext" class="muted">Cargando…</div>
-  <div class="day">Cómo le va contra las casas · desde el 9 dic · <a class="small" style="text-transform:none;cursor:pointer" onclick="openLogicResults()" title="Resultados con los picks por lógica: por día, por semana, por liga, por tipo de apuesta y sus gráficas">📊 Ver por día, por liga y con gráficas</a></div>
+  <!-- v2.29.0 (18-dic-26): con el diseño de Próximos y Partidos. El dueño: "necesito que sea parecido al de los
+       partidos normales, con filtros y ordenados, también con sus estadísticas" -->
+  <div class="small muted" style="margin-bottom:4px">🧠 Un pick por partido solo con los datos y la lógica de un especialista, sin mirar el mercado.
+    <b>No es para apostar:</b> no cambia el 🎯 ni llega a Telegram; sirve para medir si la lógica le gana a las casas.</div>
+  <details class="sec" style="margin:0 0 10px"><summary>¿Cómo piensa la lógica?</summary><div class="small muted" id="gkrule"></div></details>
+  <div class="bar">
+    <select id="gkleague"><option value="">Todas las ligas</option></select>
+    <select id="gkfam"><option value="">Todas las apuestas</option><option>Ganador</option><option>Doble oportunidad</option><option>Goles</option><option>Ambos anotan</option><option>Córners</option><option>Tarjetas</option></select>
+    <input type="text" id="gkteam" placeholder="Buscar equipo">
+    <span class="pill" id="gkclear" style="display:none" title="Quitar los filtros">✕ Quitar filtros</span>
+  </div>
+  <div class="day">Cómo le va contra las casas · desde el 9 dic <span id="gkfilt" style="text-transform:none"></span> · <a class="small" style="text-transform:none;cursor:pointer" onclick="openLogicResults()" title="Resultados con los picks por lógica: por día, por semana, por liga, por tipo de apuesta y sus gráficas">📊 Ver por día, por semana y con gráficas</a></div>
   <div class="small" id="gkverdict" style="margin:0 0 8px"></div>
-  <div class="kpis" id="gkkpis"></div>
-  <div class="tbl"><table><thead><tr><th>Tipo de apuesta</th><th title="Ganadas - perdidas">G-P</th><th>Acierto</th><th>Con momio de las casas</th><th>Apostando <span class="stk">50</span></th></tr></thead>
-    <tbody id="gkfam"></tbody></table></div>
-  <div class="day">Ya cobrados · últimos 14 días</div>
-  <div class="tbl"><table><thead><tr><th>Día</th><th>Partido</th><th>Pick por lógica</th><th>Lógica</th><th>Casas</th><th>Momio</th><th>Resultado</th></tr></thead>
-    <tbody id="gkhist"></tbody></table></div>
+  <div class="kpis" id="gkkpis"><div class="muted small">Cargando…</div></div>
+
+  <div class="day">Por jugar <span id="gkupn" style="text-transform:none"></span></div>
+  <div class="bar" id="gkdays"></div>
+  <div class="bar">
+    <select id="gksort" title="En qué orden salen los partidos por jugar">
+      <option value="hora">Ordenar: por hora</option>
+      <option value="firme">Ordenar: los más seguros para la lógica</option>
+      <option value="casas">Ordenar: la lógica más arriba de las casas</option>
+      <option value="momio">Ordenar: los que más pagan</option>
+    </select>
+    <span class="small muted" style="margin-left:auto">De cada 100: <span style="color:var(--home)">■</span> gana el local <span style="color:var(--draw)">■</span> empate <span style="color:var(--away)">■</span> gana el visitante · barra gruesa: la lógica · delgada: las casas</span>
+  </div>
+  <div id="gknext" class="muted">Cargando…</div>
+
+  <div class="day">Ya jugados <span id="gkpn" style="text-transform:none"></span></div>
+  <div class="bar" id="gkres"></div>
+  <div class="tbl"><table><thead><tr><th class="hide-sm">Liga</th><th style="text-align:right">Local</th><th></th><th>Visitante</th>
+    <th title="Córners local - visitante">Córners</th><th title="Tarjetas del partido (roja = 1)" class="hide-sm">Tarjetas</th>
+    <th>Pick por lógica</th><th title="De cada 100, qué tan probable lo veía la lógica">🧠</th><th title="De cada 100, qué tan probable lo veían las casas">🏦</th>
+    <th class="hide-sm" title="Momio aproximado de PlayDoit">Momio</th></tr></thead>
+    <tbody id="gkplayed"><tr><td colspan="10" class="muted">Cargando…</td></tr></tbody></table></div>
+  <button class="more" id="gkmore" style="display:none">Ver más</button>
+
+  <div class="grid2">
+    <div class="tbl"><table><thead id="gktypeh"></thead><tbody id="gktype"></tbody></table></div>
+    <div class="tbl"><table><thead id="gkleagueh"></thead><tbody id="gkleagues"></tbody></table></div>
+  </div>
+  <div class="small muted">Toca el título de una columna para ordenar. Cuentan los ya cobrados; los "por confirmar" se cobran en la noche. En gris, con menos de 5 todavía no dice mucho.</div>
 </div>
 
 <div class="pane" id="tab-resultados">
