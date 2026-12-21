@@ -351,7 +351,7 @@ function upRow(m, i){
                 (pk.lineup_mark ? ' · ⚠️ ' + pk.lineup_mark : '') : (pk.reason || '');
   var al = _alerts[m.match] ? ' <span title="' + esc(_alerts[m.match]) + '">⚠️</span>' : '';
   return '<div class="m" id="u' + i + '"><div class="mr" onclick="openUp(' + i + ')">' +
-         '<div class="time">' + mxtime(m.match_date) + '<span class="small muted">' + esc(m.league) + '</span></div>' +
+         '<div class="time">' + mxtime(m.match_date) + upLeague(m.league) + '</div>' +
          '<div class="t h">' + esc(t[0]) + '</div>' +
          '<div class="pbw">' + probBar(model, false, tip) + probBar(pin, true, tip) + '</div>' +
          '<div class="t">' + esc(t[1] || '') + al + '</div>' +
@@ -705,15 +705,24 @@ var DY_GOOD = 0.10;
 function dyGrade(res, group, kind, name){
   var g = res && res.groups[group], arr = g && g[kind === 'league' ? 'by_league' : 'by_type'], i;
   if (!arr || !name) return null;
-  for (i = 0; i < arr.length; i++) {
-    var x = arr[i], n = (x.won || 0) + (x.lost || 0) + (x.push || 0);
-    if (x.name !== name) continue;
-    if (!n) return null;
-    var per = x.units / n;
-    return { cls: per < 0 ? (kind === 'league' ? 'g-bad' : '') : per >= DY_GOOD ? 'g-good' : 'g-mid', few: !!x.few,
-             per: Math.round(per * 100), won: x.won, lost: x.lost };
-  }
+  for (i = 0; i < arr.length; i++) if (arr[i].name === name) return gradeRec(arr[i], kind);
   return null;
+}
+function gradeRec(x, kind){
+  var n = x ? (x.won || 0) + (x.lost || 0) + (x.push || 0) : 0;
+  if (!n) return null;
+  var per = x.units / n;
+  return { cls: per < 0 ? (kind === 'league' ? 'g-bad' : '') : per >= DY_GOOD ? 'g-good' : 'g-mid', few: !!x.few,
+           per: Math.round(per * 100), won: x.won, lost: x.lost };
+}
+// v2.31.0 (20-dic-26). El dueño: "ponle también los colores a las ligas en Próximos". Los mismos colores con los 🎯
+// (lo que se apuesta y la gráfica por liga de Resultados al abrir), de los números por liga que trae el encabezado
+function upLeague(name){
+  var gr = gradeRec(_hdr && _hdr.leagues ? _hdr.leagues[name] : null, 'league'), t = esc(name);
+  if (!gr || !gr.cls) return '<span class="small muted">' + t + '</span>';
+  return '<span class="small ' + gr.cls + (gr.few ? ' g-few' : '') + '" title="' + t + ' con los 🎯 desde el 22 oct: ' + gr.won +
+         ' ganados y ' + gr.lost + ' perdidos · deja ' + signed(gr.per) + ' de cada 100 apostados' +
+         (gr.few ? ' · pocos partidos todavía' : '') + '">' + t + '</span>';
 }
 function dyMark(kind, name){
   var gr = _dyGroup === 'parlays' ? null : dyGrade(_res, _dyGroup, kind, name);
@@ -1852,6 +1861,7 @@ function loadHeader(){
     AUTO_MS = (_saving ? 15 : 5) * 60000;
     _hdr = d;
     renderHeader();
+    if (_up.length) renderUp();                 // v2.31.0: los colores de las ligas llegan con el encabezado
   }, function(){});
 }
 var _hdr = null;

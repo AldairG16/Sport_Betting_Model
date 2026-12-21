@@ -418,8 +418,9 @@ def load_parlays(engine, d0, d1=None) -> list:
 
 # los 🎯 liquidados desde el modelo corregido: la noche de Telegram y el
 # encabezado del dashboard (v2.11.0) leen lo mismo
+# v2.31.0 (20-dic-26): también la liga, para los colores de las ligas en Próximos (sin otra lectura a Neon)
 SINCE_SQL = """
-    SELECT market, reason, result, profit FROM program_picks
+    SELECT market, reason, result, profit, league FROM program_picks
     WHERE match_date >= :s AND match_date < :n AND market IS NOT NULL AND reason IS NULL
       AND result IN ('win', 'loss', 'push', 'half_win', 'half_loss') AND punished IS NOT TRUE
 """
