@@ -1295,8 +1295,56 @@ def api_board_header():
         return _no_data()
     budget = _budget_status()          # 11-nov-26: en modo ahorro la página se actualiza cada 15 min
     recs = rows.to_dict("records")
+    # v2.32.0: los tipos de pick ya sumados en Neon (unas 40 filas), optional: si falla, sin colores y nada más
+    types = _q(_HEADER_TYPES_SQL, {"s": TR.FIXED_SINCE.to_pydatetime(), "n": pd.Timestamp.now(tz="UTC").to_pydatetime()},
+               optional=True)
     return jsonify({"ok": True, "since": TR.FIXED_SINCE.strftime("%Y-%m-%d"), **TR.record(recs),
-                    "budget_level": budget.get("level", "normal"), "leagues": header_leagues(recs)})
+                    "budget_level": budget.get("level", "normal"), "leagues": header_leagues(recs),
+                    "types": header_types(types)})
+
+
+# v2.32.0 (21-dic-26). El dueño: "sí, pon también el color en los picks de Próximos". Cada tipo de pick ya cobrado
+# desde el 22-oct, sumado en Neon: los 🎯 (reason NULL) y todos, como «Ganadas y perdidas» de Resultados. Sin los
+# castigados (su dinero no cuenta en ninguna parte) ni los de poca historia (se ven, pero Resultados no los cuenta:
+# board._pick_info "low"; con ellos, "Gana el local" de todos salía 130-102 y no 127-92 como en Resultados).
+_HEADER_TYPES_SQL = """
+    SELECT label, reason IS NULL AS rule,
+           COUNT(*) FILTER (WHERE result IN ('win', 'half_win')) AS won,
+           COUNT(*) FILTER (WHERE result IN ('loss', 'half_loss')) AS lost,
+           COUNT(*) AS n, SUM(profit) AS units
+    FROM program_picks
+    WHERE match_date >= :s AND match_date < :n AND market IS NOT NULL AND label IS NOT NULL
+      AND result IN ('win', 'loss', 'push', 'half_win', 'half_loss') AND punished IS NOT TRUE
+      AND COALESCE(reason, '') NOT LIKE 'Poca historia%'
+    GROUP BY label, reason IS NULL
+"""
+
+
+def header_types(df) -> dict:
+    """{"rule": {tipo: cuenta}, "all": {tipo: cuenta}} con la forma de header_leagues (ganados, perdidos, anulados,
+    ganancia a 1 y pocos). "all" son los 🎯 más los demás, como «Todos los picks» de Resultados."""
+    from dashboard.board import RESULTS_MIN_N
+    out: dict = {"rule": {}, "all": {}}
+    if df is None or not len(df):
+        return out
+    for r in df.to_dict("records"):
+        lb = r.get("label")
+        if not isinstance(lb, str) or not lb:
+            continue
+        won, lost, n = int(r.get("won") or 0), int(r.get("lost") or 0), int(r.get("n") or 0)
+        u = r.get("units")
+        u = float(u) if u is not None and u == u else 0.0          # NaN/None: ninguno con momio
+        for key in (("rule", "all") if bool(r.get("rule")) else ("all",)):
+            x = out[key].setdefault(lb, {"won": 0, "lost": 0, "push": 0, "units": 0.0, "n": 0})
+            x["won"] += won
+            x["lost"] += lost
+            x["push"] += n - won - lost
+            x["units"] = round(x["units"] + u, 4)
+            x["n"] += n
+    for grp in out.values():
+        for x in grp.values():
+            x["few"] = x.pop("n") < RESULTS_MIN_N
+    return out
 
 
 def header_leagues(recs: list) -> dict:
@@ -1609,7 +1657,7 @@ PAGE = """<!DOCTYPE html>
     <select id="ufam"><option value="">Todas las apuestas</option><option>Ganador</option><option>Goles</option><option>Ambos anotan</option><option>Córners</option><option>Tarjetas</option></select>
     <span class="small muted" style="margin-left:auto">De cada 100: <span style="color:var(--home)">■</span> gana el local <span style="color:var(--draw)">■</span> empate <span style="color:var(--away)">■</span> gana el visitante · barra gruesa: el programa · delgada: Pinnacle</span>
   </div>
-  <div class="small muted" id="ulgnote" style="margin:0 0 4px">Liga en <span class="g-good">verde</span>: con los 🎯 desde el 22 oct deja 10 o más de cada 100 apostados · en <span class="g-mid">amarillo</span>: más o menos (deja de 0 a 10) · en <span class="g-bad">rojo</span>: pierde, como en la gráfica por liga de Resultados · tenue: pocos partidos</div>
+  <div class="small muted" id="ulgnote" style="margin:0 0 4px">Liga y pick en <span class="g-good">verde</span>: desde el 22 oct dejan 10 o más de cada 100 apostados · en <span class="g-mid">amarillo</span>: más o menos (dejan de 0 a 10) · liga en <span class="g-bad">rojo</span>: pierde, como en la gráfica por liga de Resultados · tenue: pocos partidos. La liga, con sus 🎯; el pick 🎯, con los 🎯 de su tipo; el pick sin 🎯, con todos los de su tipo</div>
   <div class="small muted" style="margin:0 0 10px">🎯 = <b>apuesta recomendada</b>: un equipo muy favorito (según Pinnacle, la casa más precisa, gana 65 de cada 100 partidos así o más) que paga -500 o mejor en PlayDoit, en una liga con pago anticipado; si gana menos de 70 de cada 100, solo cuando su momio llega al mínimo que se muestra. También el favorito de 70 de cada 100 o más en otras ligas de Europa y Asia, aunque ahí no haya pago anticipado. <b>⭐ = de los más firmes</b>: uno de los 4 grandes de su liga que viene ganando (así ganan 81 de cada 100). Los partidos sin 🎯 muestran lo que más le gusta al programa <b>solo para seguir el partido, no para apostar</b>, y dicen por qué no son 🎯.</div>
   <div id="uplist" class="muted">Cargando…</div>
 </div>
