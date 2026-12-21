@@ -267,8 +267,9 @@ def test_the_header_shows_the_targets_since_oct_22_not_the_frozen_bankroll(monke
     d = A.app.test_client().get("/api/board/header").get_json()
     assert d == {"ok": True, "since": "2026-10-22", "n": 4, "won": 2, "lost": 1, "void": 1, "units": -0.25, "priced": 4,
                  "budget_level": "normal",                # 11-nov-26: el modo del plan gratis de Neon
-                 "leagues": {}}                           # v2.31.0: los colores de Próximos (sin liga en la prueba)
-    assert seen == [TR.SINCE_SQL]
+                 "leagues": {},                           # v2.31.0: los colores de Próximos (sin liga en la prueba)
+                 "types": {"rule": {}, "all": {}}}        # v2.32.0: los de los picks (sin label en la prueba)
+    assert seen == [TR.SINCE_SQL, A._HEADER_TYPES_SQL]
     html = A.app.test_client().get("/").get_data(as_text=True)
     import re
     js = re.sub(r"(^|\s)//.*$", "", (Path(A.__file__).parent / "ui_es5.js").read_text(encoding="utf-8"),

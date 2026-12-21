@@ -119,7 +119,7 @@ def test_el_encabezado_trae_los_tiros_de_cada_liga_con_su_nombre_y_sin_otra_lect
                              for lg, r, p in rows])
     monkeypatch.setattr(A, "_q", fake_q)
     d = A.app.test_client().get("/api/board/header").get_json()
-    assert seen == [TR.SINCE_SQL]
+    assert seen == [TR.SINCE_SQL, A._HEADER_TYPES_SQL]
     lg = d["leagues"]
     assert set(lg) == {"Super League (Grecia)", "EFL Championship", "MLS"}
     assert lg["Super League (Grecia)"] == {"won": 12, "lost": 1, "push": 0, "units": 4.4, "few": False}
@@ -147,3 +147,46 @@ def test_proximos_pinta_la_liga_con_los_numeros_del_encabezado():
     import dashboard.app as A
     pane = A.PAGE.split('id="tab-proximos"', 1)[1].split('id="tab-parlay"', 1)[0]
     assert 'id="ulgnote"' in pane and "como en la gráfica por liga de Resultados" in pane
+
+
+# ─── v2.32.0: los colores de los picks en Próximos ──────────────────────────────
+
+def test_los_tipos_de_pick_vienen_sumados_por_neon_los_del_objetivo_y_todos():
+    """El dueño (21-dic): "sí, pon también el color en los picks de Próximos". Una consulta ya sumada (unas 40 filas):
+    el 🎯 con los 🎯 de su tipo; "all" junta 🎯 y sin 🎯, como «Todos los picks»."""
+    import pandas as pd
+    import dashboard.app as A
+    sql = A._HEADER_TYPES_SQL
+    assert "GROUP BY label" in sql and "punished IS NOT TRUE" in sql and "SUM(profit)" in sql
+    assert "NOT LIKE 'Poca historia%'" in sql          # como Resultados: los de poca historia no cuentan
+    df = pd.DataFrame([
+        {"label": "Gana el visitante", "rule": True, "won": 30, "lost": 11, "n": 41, "units": 11.08},
+        {"label": "Gana el visitante", "rule": False, "won": 28, "lost": 43, "n": 71, "units": -5.73},
+        {"label": "Más de 4.5 tarjetas", "rule": False, "won": 3, "lost": 0, "n": 3, "units": float("nan")},
+        {"label": None, "rule": False, "won": 1, "lost": 0, "n": 1, "units": 0.2},
+    ])
+    t = A.header_types(df)
+    assert t["rule"] == {"Gana el visitante": {"won": 30, "lost": 11, "push": 0, "units": 11.08, "few": False}}
+    assert t["all"]["Gana el visitante"] == {"won": 58, "lost": 54, "push": 0, "units": 5.35, "few": False}
+    assert t["all"]["Más de 4.5 tarjetas"] == {"won": 3, "lost": 0, "push": 0, "units": 0.0, "few": True}
+    assert set(t["all"]) == {"Gana el visitante", "Más de 4.5 tarjetas"}       # sin label no cuenta
+    assert A.header_types(pd.DataFrame()) == {"rule": {}, "all": {}}       # si la consulta falla: sin colores
+
+
+def test_proximos_pinta_el_pick_con_los_de_su_tipo():
+    hdr = {"types": {"rule": {"Gana el visitante": {"won": 30, "lost": 11, "push": 0, "units": 11.08, "few": False},
+                              "Gana el local": {"won": 69, "lost": 38, "push": 0, "units": -4.94, "few": False}},
+                     "all": {"Gana el visitante": {"won": 58, "lost": 54, "push": 0, "units": 5.35, "few": False},
+                             "Menos de 3.5 goles": {"won": 107, "lost": 50, "push": 0, "units": 13.6, "few": False}}}}
+    r = _node("var _hdr = " + json.dumps(hdr) + ";\n"
+              "function esc(s){ return String(s); }\n"
+              "function signed(n){ return (n > 0 ? '+' : '') + n; }\n"
+              "console.log(JSON.stringify([upPick('Gana el visitante', true), upPick('Gana el visitante', false),"
+              " upPick('Menos de 3.5 goles', false), upPick('Gana el local', true), upPick('Empate', false)]));",
+              ["gradeRec", "upPick"])
+    assert r[0].startswith('<span class="g-good"') and "con los 🎯" in r[0] and "deja +27" in r[0]
+    assert r[1].startswith('<span class="g-mid"') and "con todos los picks" in r[1]
+    assert r[2].startswith('<span class="g-mid"')                   # +8.7 de cada 100
+    assert r[3] == "Gana el local"                                  # pierde: sin color (solo las ligas van en rojo)
+    assert r[4] == "Empate"                                         # sin datos: como antes
+    assert "upPick(pk.label, pk.rule)" in JS

@@ -341,7 +341,7 @@ function upRow(m, i){
   var tip = 'Programa: ' + p100(model[0]) + ' / ' + p100(model[1]) + ' / ' + p100(model[2]) +
             '  ·  Pinnacle: ' + p100(pin[0]) + ' / ' + p100(pin[1]) + ' / ' + p100(pin[2]);
   // v2.2: todos los partidos analizados tienen pick; 🎯 = pasa la regla. v2.27.0: el castigado no se ve aquí
-  var pick = pk.punished ? punishedTag() : pk.label ? (pk.rule ? '🎯 ' : '') + famIcon(pk.family) + ' <b>' + esc(pk.label) + '</b>' +
+  var pick = pk.punished ? punishedTag() : pk.label ? (pk.rule ? '🎯 ' : '') + famIcon(pk.family) + ' <b>' + upPick(pk.label, pk.rule) + '</b>' +
              (pk.playdoit_us ? ' <span class="muted">' + esc(pk.playdoit_us) + '</span>' : '') + whyTag(pk) + formTag(pk) + markTag(pk) + lineupTag(pk, m.lineups_covered) :
              noPick(pk.reason);
   var tipPick = pk.label ? 'Qué tan probable lo ve: el programa ' + p100(pk.model) + ', las casas ' + p100(pk.market_prob) +
@@ -722,6 +722,16 @@ function upLeague(name){
   if (!gr || !gr.cls) return '<span class="small muted">' + t + '</span>';
   return '<span class="small ' + gr.cls + (gr.few ? ' g-few' : '') + '" title="' + t + ' con los 🎯 desde el 22 oct: ' + gr.won +
          ' ganados y ' + gr.lost + ' perdidos · deja ' + signed(gr.per) + ' de cada 100 apostados' +
+         (gr.few ? ' · pocos partidos todavía' : '') + '">' + t + '</span>';
+}
+// v2.32.0 (21-dic-26). El dueño: "sí, pon también el color en los picks de Próximos". Con la regla de Resultados: el
+// pick 🎯 con los 🎯 de su tipo, el pick sin 🎯 con todos los de su tipo («Todos los picks»); el que pierde, sin color
+function upPick(label, rule){
+  var ty = _hdr && _hdr.types ? _hdr.types[rule ? 'rule' : 'all'] : null;
+  var gr = gradeRec(ty ? ty[label] : null, 'type'), t = esc(label);
+  if (!gr || !gr.cls) return t;
+  return '<span class="' + gr.cls + (gr.few ? ' g-few' : '') + '" title="' + t + (rule ? ' con los 🎯' : ' con todos los picks') +
+         ' desde el 22 oct: ' + gr.won + ' ganados y ' + gr.lost + ' perdidos · deja ' + signed(gr.per) + ' de cada 100 apostados' +
          (gr.few ? ' · pocos partidos todavía' : '') + '">' + t + '</span>';
 }
 function dyMark(kind, name){
