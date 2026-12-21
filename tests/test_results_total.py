@@ -81,7 +81,7 @@ def test_verde_si_deja_10_o_mas_de_cada_100_amarillo_de_0_a_10_y_la_liga_que_pie
     assert r["Ligue 1"] == "g-bad" and r["EFL Championship"] == "g-bad"     # rojas en la gráfica por liga
     assert r["MLS"] == "g-good" and r["pocos"] is True                       # tenue, como su barra
     assert r["No existe"] is None and r["otroGrupo"] is None
-    assert r["tipoPierde"] == ""                                              # el pick que pierde va sin color
+    assert r["tipoPierde"] == "g-bad"            # v2.33.0: "ponle también rojo a los picks que pierden"
     assert r["tipo"]["cls"] == "g-good" and r["tipo"]["per"] == 27 and r["tipo"]["won"] == 30
 
 
@@ -187,6 +187,6 @@ def test_proximos_pinta_el_pick_con_los_de_su_tipo():
     assert r[0].startswith('<span class="g-good"') and "con los 🎯" in r[0] and "deja +27" in r[0]
     assert r[1].startswith('<span class="g-mid"') and "con todos los picks" in r[1]
     assert r[2].startswith('<span class="g-mid"')                   # +8.7 de cada 100
-    assert r[3] == "Gana el local"                                  # pierde: sin color (solo las ligas van en rojo)
+    assert r[3].startswith('<span class="g-bad"') and "deja -5" in r[3]     # v2.33.0: el que pierde, en rojo
     assert r[4] == "Empate"                                         # sin datos: como antes
     assert "upPick(pk.label, pk.rule)" in JS

@@ -699,7 +699,8 @@ function dyStep(dir){ if (!_dy) return; var d = dyNext(_dy.groups[_dyGroup].days
 // va muy bien, y también con los picks: si es un pick que gana bastante ponlo en verde, si es más o menos amarillo".
 // Luego: "y en rojo las ligas que están en rojo en la gráfica". Con el dinero desde el 22 oct del mismo grupo (lo de
 // «Ganadas y perdidas» y de la gráfica por liga): verde si deja 10 o más de cada 100 apostados, amarillo si deja algo
-// (de 0 a 10); la liga que pierde, en rojo como su barra (el pick que pierde, sin color). Con pocos partidos (menos
+// (de 0 a 10); la liga que pierde, en rojo como su barra (v2.33.0, 21-dic-26: "ponle también rojo a los picks que
+// pierden": el pick también). Con pocos partidos (menos
 // de min_n) el color va tenue, como la barra tenue de la gráfica.
 var DY_GOOD = 0.10;
 function dyGrade(res, group, kind, name){
@@ -712,7 +713,7 @@ function gradeRec(x, kind){
   var n = x ? (x.won || 0) + (x.lost || 0) + (x.push || 0) : 0;
   if (!n) return null;
   var per = x.units / n;
-  return { cls: per < 0 ? (kind === 'league' ? 'g-bad' : '') : per >= DY_GOOD ? 'g-good' : 'g-mid', few: !!x.few,
+  return { cls: per < 0 ? 'g-bad' : per >= DY_GOOD ? 'g-good' : 'g-mid', few: !!x.few,
            per: Math.round(per * 100), won: x.won, lost: x.lost };
 }
 // v2.31.0 (20-dic-26). El dueño: "ponle también los colores a las ligas en Próximos". Los mismos colores con los 🎯
@@ -725,7 +726,7 @@ function upLeague(name){
          (gr.few ? ' · pocos partidos todavía' : '') + '">' + t + '</span>';
 }
 // v2.32.0 (21-dic-26). El dueño: "sí, pon también el color en los picks de Próximos". Con la regla de Resultados: el
-// pick 🎯 con los 🎯 de su tipo, el pick sin 🎯 con todos los de su tipo («Todos los picks»); el que pierde, sin color
+// pick 🎯 con los 🎯 de su tipo, el pick sin 🎯 con todos los de su tipo («Todos los picks»); el que pierde, en rojo (v2.33.0)
 function upPick(label, rule){
   var ty = _hdr && _hdr.types ? _hdr.types[rule ? 'rule' : 'all'] : null;
   var gr = gradeRec(ty ? ty[label] : null, 'type'), t = esc(label);
@@ -816,7 +817,7 @@ function renderDays(){
     '<th class="hide-sm">Liga</th><th>Partido</th><th>Marcador</th><th>Apuesta</th><th>Resultado</th><th>Ganancia</th>') + '</tr>';
   el('dmore').style.display = 'none';
   el('dlegend').innerHTML = isP ? '' : 'Desde el ' + sinceTxt() + ', liga o pick en <span class="g-good">verde</span>: deja 10 o más de cada 100 apostados · ' +
-    'en <span class="g-mid">amarillo</span>: más o menos (deja de 0 a 10) · liga en <span class="g-bad">rojo</span>: pierde, como en la gráfica por liga · ' +
+    'en <span class="g-mid">amarillo</span>: más o menos (deja de 0 a 10) · en <span class="g-bad">rojo</span>: pierde (la liga, como en la gráfica por liga) · ' +
     'tenue: pocos partidos';
   if (all) {
     var t = g.total, pend = 0, prov = 0, rows = [], k;

@@ -4,7 +4,7 @@
 
 Un `.exe` que corre en la PC del dueño y se abre en el navegador: **http://127.0.0.1:5050**. Es
 `dashboard/app.py` (Flask) con `dashboard/ui_es5.js`; lee la base (no escribe, salvo su consumo y el
-respaldo). Versión en `VERSION` (2.32.0 en diciembre de 2026).
+respaldo). Versión en `VERSION` (2.33.0 en diciembre de 2026).
 
 **Pestañas** (6 desde v2.27.0, 10-dic-26: se agregó Castigados; 5 desde v2.23.0, 8-dic-26: Por lógica; 4 desde v2.20.0, 30-nov-26; antes eran 8). El dueño: "tenemos demasiadas pestañas, busca unirlas,
 compara cuáles se pueden unir y hazlo". Los nombres viejos (guardados en el navegador o en el enlace: `#dias`,
@@ -371,6 +371,13 @@ lógica" y eligió 1a, todos los mercados, 3a, 4a y 5a (la regla, en [08](08-pic
     (sin el porqué ni `facts`), la guarda y solo la vuelve a leer cuando cambia su versión; en el mismo minuto ni
     siquiera la pregunta (`LOGIC_ALL_TTL_S`). Si la lectura falla, Resultados sale sin el botón lleno (los demás
     grupos completos) y no se guarda vacío.
+
+**El pick que pierde, también en rojo (v2.33.0, 21-dic-26).** El dueño: "ponle también rojo a los picks que pierden".
+Desde aquí la regla es una sola para ligas y picks, en Resultados y en Próximos (`gradeRec`): verde si dejan 10 o más
+de cada 100, amarillo de 0 a 10, **rojo si pierden**, tenue con pocos. Lo de abajo que dice "el que pierde, sin color"
+quedó así solo hasta v2.32.0. Ojo al leerlo: el 21-dic "Gana el local" de los 🎯 iba 69-38 y −5 de cada 100, así que
+la mayoría de los 🎯 de local salen en rojo; es cómo les ha ido apostando al momio de PlayDoit, no un aviso de que
+ese partido se va a perder.
 
 **Los picks de colores en Próximos (v2.32.0, 21-dic-26).** El dueño: "sí, pon también el color en los picks de
 Próximos". El pick de cada partido va en verde o amarillo con la misma regla (`upPick` → `gradeRec`); el que pierde va
