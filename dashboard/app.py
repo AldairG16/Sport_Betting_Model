@@ -1294,8 +1294,28 @@ def api_board_header():
     if g.get("db_down"):
         return _no_data()
     budget = _budget_status()          # 11-nov-26: en modo ahorro la página se actualiza cada 15 min
-    return jsonify({"ok": True, "since": TR.FIXED_SINCE.strftime("%Y-%m-%d"), **TR.record(rows.to_dict("records")),
-                    "budget_level": budget.get("level", "normal")})
+    recs = rows.to_dict("records")
+    return jsonify({"ok": True, "since": TR.FIXED_SINCE.strftime("%Y-%m-%d"), **TR.record(recs),
+                    "budget_level": budget.get("level", "normal"), "leagues": header_leagues(recs)})
+
+
+def header_leagues(recs: list) -> dict:
+    """v2.31.0 (20-dic-26). El dueño: "ponle también los colores a las ligas en Próximos". Los 🎯 cobrados desde el
+    22-oct de cada liga (con su nombre de la página), de la misma lectura del encabezado: lo que pinta la liga de verde,
+    amarillo o rojo como en Resultados. Son los ya cobrados (sin los "por confirmar" del día)."""
+    from dashboard.board import RESULTS_MIN_N
+    from src.models import telegram_reports as TR
+    by: dict = {}
+    for r in recs:
+        lg = r.get("league")
+        if isinstance(lg, str) and lg:             # sin liga, pandas la trae como NaN (no es texto)
+            by.setdefault(league_name(lg), []).append(r)
+    out = {}
+    for name, rs in by.items():
+        rec = TR.record(rs)
+        out[name] = {"won": rec["won"], "lost": rec["lost"], "push": rec["void"], "units": rec["units"],
+                     "few": rec["n"] < RESULTS_MIN_N}
+    return out
 
 
 @app.route("/api/board/charts")
@@ -1589,6 +1609,7 @@ PAGE = """<!DOCTYPE html>
     <select id="ufam"><option value="">Todas las apuestas</option><option>Ganador</option><option>Goles</option><option>Ambos anotan</option><option>Córners</option><option>Tarjetas</option></select>
     <span class="small muted" style="margin-left:auto">De cada 100: <span style="color:var(--home)">■</span> gana el local <span style="color:var(--draw)">■</span> empate <span style="color:var(--away)">■</span> gana el visitante · barra gruesa: el programa · delgada: Pinnacle</span>
   </div>
+  <div class="small muted" id="ulgnote" style="margin:0 0 4px">Liga en <span class="g-good">verde</span>: con los 🎯 desde el 22 oct deja 10 o más de cada 100 apostados · en <span class="g-mid">amarillo</span>: más o menos (deja de 0 a 10) · en <span class="g-bad">rojo</span>: pierde, como en la gráfica por liga de Resultados · tenue: pocos partidos</div>
   <div class="small muted" style="margin:0 0 10px">🎯 = <b>apuesta recomendada</b>: un equipo muy favorito (según Pinnacle, la casa más precisa, gana 65 de cada 100 partidos así o más) que paga -500 o mejor en PlayDoit, en una liga con pago anticipado; si gana menos de 70 de cada 100, solo cuando su momio llega al mínimo que se muestra. También el favorito de 70 de cada 100 o más en otras ligas de Europa y Asia, aunque ahí no haya pago anticipado. <b>⭐ = de los más firmes</b>: uno de los 4 grandes de su liga que viene ganando (así ganan 81 de cada 100). Los partidos sin 🎯 muestran lo que más le gusta al programa <b>solo para seguir el partido, no para apostar</b>, y dicen por qué no son 🎯.</div>
   <div id="uplist" class="muted">Cargando…</div>
 </div>

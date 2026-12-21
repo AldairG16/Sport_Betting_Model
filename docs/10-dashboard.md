@@ -4,7 +4,7 @@
 
 Un `.exe` que corre en la PC del dueño y se abre en el navegador: **http://127.0.0.1:5050**. Es
 `dashboard/app.py` (Flask) con `dashboard/ui_es5.js`; lee la base (no escribe, salvo su consumo y el
-respaldo). Versión en `VERSION` (2.30.0 en diciembre de 2026).
+respaldo). Versión en `VERSION` (2.31.0 en diciembre de 2026).
 
 **Pestañas** (6 desde v2.27.0, 10-dic-26: se agregó Castigados; 5 desde v2.23.0, 8-dic-26: Por lógica; 4 desde v2.20.0, 30-nov-26; antes eran 8). El dueño: "tenemos demasiadas pestañas, busca unirlas,
 compara cuáles se pueden unir y hazlo". Los nombres viejos (guardados en el navegador o en el enlace: `#dias`,
@@ -13,7 +13,7 @@ compara cuáles se pueden unir y hazlo". Los nombres viejos (guardados en el nav
 | Pestaña | Qué muestra |
 |---|---|
 | Encabezado | Los 🎯 cobrados desde el 22-oct (cuántos se ganaron y lo que van dejando), **cuánto se apuesta a cada uno** (50, 100, 250, 500 o 1,000) y la hora de la última actualización |
-| Próximos | Cada partido de los próximos 3 días con su pick, el 🎯 o por qué no, de cada 100 (programa y Pinnacle), la alineación, la marca ⚠️ de las bajas que pesan (desde v2.17.0: le faltan los que meten un tercio de sus goles o le cambia la defensa) y el marcador en vivo |
+| Próximos | Cada partido de los próximos 3 días (desde v2.31.0 con la liga en verde, amarillo o rojo según cómo van sus 🎯) con su pick, el 🎯 o por qué no, de cada 100 (programa y Pinnacle), la alineación, la marca ⚠️ de las bajas que pesan (desde v2.17.0: le faltan los que meten un tercio de sus goles o le cambia la defensa) y el marcador en vivo |
 | Parlay | Los parlays por jugar y los ya cobrados; abajo, "Con otros mercados · solo para medir": cada parlay comparado con su gemelo de otros mercados (desde v2.16.0) |
 | Por lógica | Desde v2.23.0 (abajo): un pick por partido con los datos, la simulación y la lógica de un especialista, sin el mercado. **Desde v2.29.0, con el diseño de Próximos y Partidos**: filtros de liga, tipo de apuesta y equipo que cambian toda la pestaña; cómo le va contra las casas (con los filtros); lo por jugar con la barra local / empate / visitante (la lógica gruesa, las casas delgada), por día y en 4 órdenes; lo ya jugado como Partidos (marcador, córners, tarjetas, ✅/❌); y por tipo de apuesta y por liga, que se ordenan tocando el título. Abrir un partido muestra su porqué, cada apuesta, los datos de cada equipo y, como en Próximos, sus últimos 5, la alineación y cómo juegan. **Solo para medir**: no cambia el 🎯 ni llega a Telegram |
 | Resultados | Junta las que eran Por día, Ganadas y perdidas, Por liga y Gráficas, con un solo selector (🎯, todos los picks, parlays o, desde v2.24.0, 🧠 por lógica): **desde v2.30.0 arriba el total** ("Todo desde el 22 oct", con todos los resultados) y los botones y flechas ‹ › para ver un solo día, con las ligas y los picks en verde o amarillo según cómo van; la tendencia de 7 días; **"¿Y si hubiéramos apostado más?"**; la gráfica de cada día y de cada semana; por liga (hoy o desde el 22-oct); por tipo de apuesta, mejores aciertos y fallos; y "Más gráficas" (se abre) |
@@ -371,6 +371,16 @@ lógica" y eligió 1a, todos los mercados, 3a, 4a y 5a (la regla, en [08](08-pic
     (sin el porqué ni `facts`), la guarda y solo la vuelve a leer cuando cambia su versión; en el mismo minuto ni
     siquiera la pregunta (`LOGIC_ALL_TTL_S`). Si la lectura falla, Resultados sale sin el botón lleno (los demás
     grupos completos) y no se guarda vacío.
+
+**Las ligas de colores también en Próximos (v2.31.0, 20-dic-26).** El dueño: "ponle también los colores a las ligas en
+Próximos". La liga de cada partido va en verde, amarillo o rojo con la misma regla de Resultados (`gradeRec`), con los
+**🎯** cobrados desde el 22-oct (lo que se apuesta y lo que muestra la gráfica por liga al abrir Resultados), y una
+línea arriba que lo explica (`#ulgnote`). Los números vienen con el encabezado (`/api/board/header` → `leagues`, de
+`header_leagues` en `app.py`): la consulta del encabezado (`telegram_reports.SINCE_SQL`, la misma de la noche de
+Telegram) ahora trae también la liga, así que **no hay otra lectura a Neon** (pedir lo de Resultados desde Próximos
+habría leído todos los partidos jugados cada 30 min). Son los ya cobrados: un "por confirmar" del día entra en la
+noche, por eso un color puede tardar unas horas en coincidir con Resultados. Una liga sin 🎯 cobrados va como antes,
+sin color. Lo cubre `tests/test_results_total.py`.
 
 **Resultados con el total arriba y ligas y picks de colores (v2.30.0, 20-dic-26).** El dueño: "necesito que el total
 de resultados esté al inicio pero tenga el filtro de moverlos por día" (se abre en Todo) y "márcame en verde las letras
