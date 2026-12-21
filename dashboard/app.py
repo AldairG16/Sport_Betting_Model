@@ -1529,6 +1529,10 @@ PAGE = """<!DOCTYPE html>
   #dlist tr.on td { background:var(--card2); }
   #dchips input[type=date] { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:99px;
     padding:4px 10px; font:inherit; font-size:.82rem; color-scheme:dark; }
+  #dtitle { display:flex; align-items:center; gap:4px; }
+  #dtitle .arr { cursor:pointer; font-size:1.25rem; line-height:1; padding:2px 10px; border-radius:8px; background:var(--card); }
+  #dtitle .arr.off { opacity:.3; cursor:default; } #dtitle .dname { padding:0 6px; }
+  .g-good { color:var(--green); font-weight:600; } .g-mid { color:var(--yellow); } .g-bad { color:var(--red); } .g-few { opacity:.6; }
   .chartbox canvas { height:100%!important; }
   tr.few td { color:var(--muted); } td.nw { white-space:nowrap; color:var(--muted); }
   /* parlay */
@@ -1660,16 +1664,17 @@ PAGE = """<!DOCTYPE html>
     <span class="small muted" style="margin-left:auto">Apostando <span class="stk">50</span> a cada uno al momio de PlayDoit · cuentan los ya terminados; los "por confirmar" se cobran en la noche</span>
   </div>
   <div class="small muted" id="rlogicnote" style="display:none;margin:0 0 8px"></div>
-  <div class="trend" id="dtrend"></div>
-  <div class="day">¿Y si hubiéramos apostado más? · lo mismo, con otra cantidad en cada uno</div>
-  <div class="tbl"><table><thead id="xshead"></thead><tbody id="xsbody"></tbody></table></div>
-  <div class="small muted" id="xsnote" style="margin:4px 0 4px"></div>
-
-  <div class="day">Por día</div>
+  <!-- v2.30.0: primero el total desde el 22 oct; los botones mueven la lista a un solo día -->
   <div class="bar" id="dchips"></div>
   <div class="day" id="dtitle"></div>
   <div class="kpis" id="dkpis"></div>
+  <div class="small muted" id="dlegend" style="margin:0 0 6px"></div>
   <div class="tbl"><table><thead id="dhead"></thead><tbody id="ditems"><tr><td class="muted">Cargando…</td></tr></tbody></table></div>
+  <button class="more" id="dmore" style="display:none">Ver más</button>
+  <div class="trend" id="dtrend" style="margin-top:14px"></div>
+  <div class="day">¿Y si hubiéramos apostado más? · lo mismo, con otra cantidad en cada uno</div>
+  <div class="tbl"><table><thead id="xshead"></thead><tbody id="xsbody"></tbody></table></div>
+  <div class="small muted" id="xsnote" style="margin:4px 0 4px"></div>
   <div class="bar" id="dranges" style="margin-top:14px">
     <span class="pill" data-r="14">Últimos 14 días</span>
     <span class="pill" data-r="30">Últimos 30 días</span>
