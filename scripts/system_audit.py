@@ -146,6 +146,17 @@ def dc_problems(counts: dict, dc_teams: set, min_matches: int) -> list:
             f"'Fit DC-MLE parameters' del weekly"]
 
 
+def memory_problems(params: dict | None) -> list:
+    """El ajuste guardado se hizo con otra memoria que la del código (22-dic-26):
+    el morning y el evening lo rehacen antes del análisis; si sigue así, ese
+    paso no está corriendo."""
+    from src.models.dc_mle_fitter import DECAY_PER_DAY
+    if not params or params.get("decay") == DECAY_PER_DAY:
+        return []
+    return [f"Dixon-Coles: el ajuste guardado usa otra memoria ({params.get('decay')}) que el código "
+            f"({DECAY_PER_DAY}); revisa el paso 'Dixon-Coles (si cambió su memoria)' del morning"]
+
+
 def returning_problems(rows: list) -> list:
     """rows: [(fecha, local, visitante, veces)] de repetidos que la fusión borró
     más de una vez, la última en los últimos RETURNING_DAYS días."""
@@ -238,8 +249,9 @@ def run_system_audit(include_daily: bool = True, espn_get=None) -> dict:
     def dc():
         from src.models.dc_mle_fitter import MAX_SEASONS, MIN_MATCHES
         from src.utils.model_state import load_state
-        teams = {k.lower() for k in ((load_state("dc_params") or {}).get("teams") or {})}
-        return dc_problems(_upcoming_history_counts(MAX_SEASONS * 365), teams, MIN_MATCHES)
+        params = load_state("dc_params") or {}
+        teams = {k.lower() for k in (params.get("teams") or {})}
+        return dc_problems(_upcoming_history_counts(MAX_SEASONS * 365), teams, MIN_MATCHES) + memory_problems(params)
     check("Dixon-Coles al día", dc)
 
     def kalshi():

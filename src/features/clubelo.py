@@ -34,6 +34,11 @@ diferencia de ligas completa 12.3 (se pasa: los goles del programa ya traen
 parte de la fuerza del equipo); con el 20% de esa diferencia 1.6 (media 5.7 →
 2.9). Cinco partidos es poco: GAMMA es provisional y se recalibra con
 model_vs_sharp.league_factor cuando haya más partidos de copas.
+
+22-dic-26: GAMMA 0.2 → 0.5. Medido en 1,234 partidos de copas de 2012
+a 2026 entre equipos de ligas con historia, semana a semana y con la fuerza de
+liga de la foto de octubre. Entre ligas muy distintas (388 partidos) el error del
+ganador, contra lo que corría antes, baja 0.029 con 0.5 y nada con 0.2.
 """
 
 import math
@@ -62,12 +67,12 @@ CROSS_LEAGUE = ("uefa_champs", "uefa_europa", "conference")   # partidos entre l
 # piden un reto anti-bots de Cloudflare ("Just a moment…", 403) y su API
 # responde 502 desde el 22-oct; no se salta el reto. La fuerza de una liga
 # (Elo promedio de sus 5 mejores clubes) se mueve unos pocos puntos al mes
-# y pesa con GAMMA = 0.2: una foto de semanas sirve.
+# y pesa con GAMMA: una foto de semanas sirve.
 # 2-nov-26: 45 → 120. La API seguía en 502 y las páginas en 403; la foto del
 # 22-oct vencía el 6-dic y desde el 29-nov habría un ERROR diario sin nada
 # que hacer. Un club grande cambia 50-100 puntos en un AÑO (FootballDatabase,
 # 1-nov-26); el promedio de 5 de una liga, menos. En 4 meses son ~15 puntos,
-# y con GAMMA = 0.2 pesan 3: los goles esperados cambian menos de 0.5%.
+# y con GAMMA = 0.5 pesan 7: los goles esperados cambian cerca del 1%.
 MAX_AGE_DAYS = 120
 WARN_DAYS_LEFT = 7                                          # avisa (ERROR) una semana antes de que venza
 BLOCK_PROBE = 3                                             # 403 seguidos para dar por bloqueado
@@ -75,7 +80,7 @@ ELO_HOME_ADV = 80                                           # el del ensemble (e
 BASE_GOALS = 1.35                                           # goles por equipo de un partido promedio
 TOP_N = 5                                                   # clubes que miden la fuerza de una liga
 MIN_CLUBS = 3                                               # con menos, la liga no tiene fuerza medida
-GAMMA = 0.2                                                 # fracción de la diferencia de ligas (provisional)
+GAMMA = 0.5                                                 # fracción de la diferencia de ligas (22-dic-26: era 0.2)
 
 DDL = """
     CREATE TABLE IF NOT EXISTS club_elo (

@@ -226,3 +226,9 @@ la tarjeta se quedó con lo del 9-dic. Ahora pide el mes, como `espn_stats`, `es
 con lo de la ventana; la ventana pasó de 4 a 8 días porque por mes no cuesta más peticiones y así se pone al día si el
 evening deja de correr unos días. **Regla:** con una API pública sin contrato se usa una sola forma de pedir las cosas
 en todo el programa, la que ya se sabe que funciona; una prueba revisa que nadie pida un rango.
+
+**Un número del modelo se elige midiendo, no por intuición (22-dic-26).** `DECAY_PER_DAY` había subido de 0.004 a 0.006
+"para ser más sensible a la forma reciente", sin medirlo. Era al revés: en 102 mil partidos, 0.002 es mejor en ganador
+y en goles, y ese solo número explicaba buena parte de la distancia a las casas. **Regla:** cada constante del modelo
+lleva al lado con qué partidos se midió. Y un cambio en el ajuste no espera al weekly: `dc_params` dice con qué
+memoria se hizo, el morning lo rehace si no coincide y la auditoría avisa si sigue sin coincidir (`memory_problems`).

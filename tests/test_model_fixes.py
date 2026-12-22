@@ -78,7 +78,7 @@ def test_pipeline_only_blends_credible_xg():
 
 def test_dc_weight_follows_three_years_of_history():
     from src.pipeline.prediction_pipeline import dc_weight_for
-    assert dc_weight_for(120) == 0.75 and dc_weight_for(30) == 0.75
+    assert dc_weight_for(120) == 0.90 and dc_weight_for(30) == 0.90      # 22-dic-26: antes 0.75
     assert dc_weight_for(29) == 0.55 and dc_weight_for(15) == 0.55
     assert dc_weight_for(14) == 0.25 and dc_weight_for(0) == 0.25
 
@@ -101,7 +101,7 @@ def _lambdas(monkeypatch, counts, form_matches=8):
 
 def test_teams_with_long_history_lean_on_dixon_coles(monkeypatch):
     L = _lambdas(monkeypatch, {"real madrid": 140, "leipzig": 135})
-    assert L.mle_w == 0.75                                  # antes: 0.25 (la forma nunca pasa de 8)
+    assert L.mle_w == 0.90                                  # antes: 0.25 (la forma nunca pasa de 8)
     assert L.lambda_home > 2.5 and L.lambda_away < 1.0
 
 
@@ -150,7 +150,7 @@ def test_learners_of_the_model_opinion_start_after_the_fix():
     import inspect
     import src.models.side_bias as sb
     assert MODEL_SINCE >= "2026-10-22" and al.SINCE == max(LEARNING_SINCE, MODEL_SINCE)
-    assert "MODEL_SINCE" in inspect.getsource(sb.read_pairs)
+    assert "max(MODEL_SINCE, SIDE_BIAS_SINCE)" in inspect.getsource(sb.read_pairs)
 
 
 # ============================================================

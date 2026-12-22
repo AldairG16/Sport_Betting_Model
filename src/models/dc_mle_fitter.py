@@ -58,9 +58,12 @@ DC_PARAMS_FILE = Path(__file__).parent.parent.parent / "data" / "dc_params.json"
 DC_PARAMS_FILE.parent.mkdir(parents=True, exist_ok=True)
 
 # ─── Hiperparámetros del ajuste ───────────────────────────────────────────
-DECAY_PER_DAY   = 0.006    # decay temporal — vida media ~115 días (antes 0.004 = ~173 días)
-                           # Con 0.006: partidos de 6 meses pesan 34% vs 49% antes
-                           # Más sensible a forma reciente y cambios de entrenador
+# 22-dic-26: 0.006 → 0.002. El modelo olvidaba demasiado rápido: con
+# 0.006 (vida media ~115 días) un partido de hace un año pesaba 11% y la fuerza
+# de cada equipo salía de unos pocos partidos. Medido semana a semana, sin ver el
+# futuro, en 102 mil partidos de 2015-26: con ~1 año de memoria la distancia a
+# las casas baja en el ganador y en los goles (docs/07-modelo.md).
+DECAY_PER_DAY   = 0.002    # decay temporal — vida media ~1 año (un partido de hace un año pesa 48%)
 MIN_MATCHES     = 8        # mínimo de partidos para incluir un equipo en el ajuste
 MAX_SEASONS     = 3        # usar solo últimas 3 temporadas (≈ 3 × 365 días)
 MAX_ITER        = 2000     # iteraciones máximas del optimizador
@@ -413,6 +416,7 @@ def fit_dc_parameters(verbose: bool = True, save: bool = True) -> dict:
         "final_fun":  round(float(result.fun), 4),
         "final_grad_max": round(float(_np_max_abs(getattr(result, "jac", None))), 6),
         "fitted_at":  datetime.now().isoformat(),
+        "decay":      DECAY_PER_DAY,        # con qué memoria se ajustó (needs_refit)
     }
     # R11: histograma del gradiente por parámetro — ¿concentrado en pocos
     # equipos mal identificados o repartido? Top-10 + masa relativa.
@@ -598,6 +602,26 @@ def get_dc_lambdas(
     lambda_away = np.exp(away_p["attack"] + home_p["defense"])
 
     return float(lambda_home), float(lambda_away)
+
+
+def needs_refit() -> bool:
+    """True si los parámetros guardados se ajustaron con otra memoria
+    (DECAY_PER_DAY): un cambio del modelo entra en la siguiente corrida y no
+    hasta el weekly. Sin parámetros guardados no: eso lo avisa el pipeline."""
+    params = _load_params_from_db()
+    return bool(params) and params.get("decay") != DECAY_PER_DAY
+
+
+def refit_if_outdated(verbose: bool = True) -> bool:
+    """Reajusta Dixon-Coles solo si cambió su memoria. True si lo hizo."""
+    global _cached_params
+    if not needs_refit():
+        return False
+    if verbose:
+        print("   La memoria de Dixon-Coles cambió: se reajusta con la nueva")
+    params = fit_dc_parameters(verbose=verbose)
+    _cached_params = None                   # que el pipeline lea lo recién guardado
+    return bool(params)
 
 
 def is_params_fresh(max_age_days: int = 8) -> bool:

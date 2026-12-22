@@ -116,8 +116,8 @@ def test_form_is_capped_before_blending_with_dixon_coles(monkeypatch):
                         overrides={"MIN_DC_WEIGHT": 0.0})
     assert form["model_sharp"][0]["lam_home"] == pytest.approx(3.5)        # en el tope
     out = run_pipeline(monkeypatch, matches=m, mle_lambdas=lambda h, a, n: (1.5, 1.0))
-    # 35 partidos → 75% Dixon-Coles sobre la forma YA topada: 0.25·3.5 + 0.75·1.5
-    assert out["model_sharp"][0]["lam_home"] == pytest.approx(2.0)
+    # 35 partidos → 90% Dixon-Coles sobre la forma YA topada: 0.10·3.5 + 0.90·1.5
+    assert out["model_sharp"][0]["lam_home"] == pytest.approx(1.7)
 
 
 # ─── F: sin momios inventados ────────────────────────────────────────────────

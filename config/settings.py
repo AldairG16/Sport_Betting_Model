@@ -130,6 +130,13 @@ LEARNING_SINCE = env_str("LEARNING_SINCE", "2026-09-14")
 # al modelo corregido.
 MODEL_SINCE = env_str("MODEL_SINCE", "2026-10-22")
 
+# El sesgo por lado y por goles (side_bias) describe a UN modelo: el del
+# 22-dic-26 (memoria de un año, goles cerca de lo reciente de la liga) casi no tiene el
+# sesgo al local del anterior. Desde aquí aprende solo de partidos del modelo
+# nuevo; hasta juntar MIN_N conserva lo aprendido. El peso del ancla no se
+# reinicia. Si el modelo cambia otra vez, se mueve esta fecha.
+SIDE_BIAS_SINCE = env_str("SIDE_BIAS_SINCE", "2026-12-23")
+
 # ============================================================
 # WEATHER API (OpenWeatherMap — gratis 1,000 calls/día)
 # Registro: https://openweathermap.org/api

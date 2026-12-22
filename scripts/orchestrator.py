@@ -701,6 +701,7 @@ def run_morning(logger: Logger, force_fetch: bool = False):
     run_step(logger, "Precios Kalshi (referencia)", step_kalshi, skip_at="ahorro")
 
     run_step(logger, "xG real (si el weekly no pudo)", step_understat_retry, skip_at="esencial")
+    run_step(logger, "Dixon-Coles (si cambió su memoria)", step_dc_outdated)
     run_step(logger, "ClubElo (fuerza de liga)", step_clubelo, skip_at="esencial")
     predict_ok = run_step(logger, "Predictions", step_predict)
     run_step(logger, "Picks del programa", step_program_picks)
@@ -803,6 +804,7 @@ def run_evening(logger: Logger):
     # apuestas antes de dormir aunque la laptop esté apagada por la mañana.
     run_step(logger, "Fetch odds (mañana)",       step_fetch_odds)
     run_step(logger, "Precios Kalshi (referencia)", step_kalshi, skip_at="ahorro")
+    run_step(logger, "Dixon-Coles (si cambió su memoria)", step_dc_outdated)
     run_step(logger, "Historial ESPN (copas, Europa, amistosos)", step_espn_history, skip_at="ahorro")
     predict_ok = run_step(logger, "Predictions (mañana)", step_predict)
     run_step(logger, "Picks del programa", step_program_picks)
@@ -945,6 +947,13 @@ def step_understat_retry():
 def step_fit_dc_mle():
     from src.models.dc_mle_fitter import fit_dc_parameters
     fit_dc_parameters(verbose=True)
+
+
+def step_dc_outdated():
+    """Si cambió la memoria de Dixon-Coles (22-dic-26), lo reajusta antes del
+    análisis en vez de esperar al weekly; si no, no hace nada."""
+    from src.models.dc_mle_fitter import refit_if_outdated
+    refit_if_outdated()
 
 
 def step_drift_detection():
