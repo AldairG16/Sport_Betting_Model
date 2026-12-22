@@ -11,8 +11,8 @@ apuesta, doble oportunidad, córners y tarjetas. Lo corre `src/pipeline/predicti
 
 | Pieza | Qué aporta |
 |---|---|
-| **Dixon-Coles** (`dixon_coles_model.py`, ajuste semanal en `dc_mle_fitter.py`) | Ataque y defensa de cada equipo, ventaja de local y la corrección de marcadores bajos (rho), ajustados por máxima verosimilitud con 3 años de `matches`. El 11-nov-26: 859 equipos, ventaja de local 0.21, rho -0.051 |
-| **Ensemble** (`ensemble_model.py`) | Combina Dixon-Coles con Poisson, Elo (`elo_rating.py`), xG (`xg_proxy.py`, `soccerdata_feed.py`) y forma (`team_form.py`). Sin Dixon-Coles confiable el pick queda "informativo" (`MIN_DC_WEIGHT`). Entre ellos ya no entra (v2.22.0, abajo) |
+| **Dixon-Coles** (`dixon_coles_model.py`, ajuste semanal en `dc_mle_fitter.py`) | Ataque y defensa de cada equipo, ventaja de local y la corrección de marcadores bajos (rho), ajustados por máxima verosimilitud con 3 años de `matches` y una memoria de ~1 año (22-dic-26, abajo). El 22-dic-26: 859 equipos, ventaja de local 0.22, rho -0.040 |
+| **Ensemble** (`ensemble_model.py`) | El ganador es 60% Dixon-Coles y 40% Elo (`elo_rating.py`). Los goles esperados son 90% Dixon-Coles y 10% forma (`team_form.py`) con xG (`xg_proxy.py`, `soccerdata_feed.py`), y se acercan a los goles de la liga (22-dic-26, abajo). Sin Dixon-Coles confiable el pick queda "informativo" (`MIN_DC_WEIGHT`). Entre ellos ya no entra (v2.22.0, abajo) |
 | **Ajustes de contexto** | Fuerza de liga (ClubElo) para partidos entre ligas, motivación de fin de temporada, congestión de partidos, clima |
 | **Córners y tarjetas** (`props_fair.py`) | Modelo calibrado aparte: promedio de la liga en el año y los últimos 20 partidos de cada equipo |
 | **Alineaciones** (`espn_lineups.py`, `lineup_alerts.py`) | Titulares habituales (70%+ de los últimos 15 partidos) y goleador; con 4+ fuera no hay 🎯 y se rehace el pick |
@@ -24,6 +24,39 @@ apuesta, doble oportunidad, córners y tarjetas. Lo corre `src/pipeline/predicti
 es bajo (~0.07-0.15) y el 🎯 depende de Pinnacle y del precio, no de la opinión del modelo. Ideas ya
 probadas que **no** funcionan: "estirar" el modelo, apostar antes de que la línea se mueva, el sesgo en
 más/menos, córners y tarjetas contra el mercado.
+
+**Memoria de un año, goles de la liga y Champions (22-dic-2026).** El dueño pidió el punto flaco del programa y
+aprobó corregir los errores del modelo ("Vamos por la 2"). Se midió en 102,574 partidos de 2015-26, ajustando cada
+semana solo con lo anterior, contra las casas ("distancia" = cuánto más se equivoca el modelo que las casas):
+
+| | Ganador | Más/menos de 2.5 |
+|---|---|---|
+| Como estaba | +0.0275 | +0.0237 |
+| Memoria de ~1 año (`DECAY_PER_DAY` 0.006 → 0.002) | +0.0241 | +0.0151 |
+| + Dixon-Coles al 90% con 30 partidos o más (antes 75%) | +0.0216 | +0.0131 |
+| + ganador con 60% Dixon-Coles y 40% Elo, sin la forma cruda | **+0.0197** | +0.0131 |
+
+- **La causa era el olvido.** Con 0.006 un partido de hace un año pesaba 11%: la fuerza de cada equipo salía de
+  unos pocos partidos. Mejora en las 26 ligas, en 2015-20 y en 2021-26, y también con recién ascendidos.
+- **Goles cerca de los de la liga** (`goal_level_factor`). El total esperado se movía de más. Ahora se acerca al
+  promedio de la liga en los últimos 240 días (`load_league_goals`, 40 partidos o más), con el mismo reparto entre
+  los dos. Los dos números se aprendieron en 2015-20; en 2021-26 la distancia en goles bajó de 0.0242 a 0.0092
+  (−62%) y la del ganador de 0.0270 a 0.0200 (−26%). No se usa en copas entre ligas ni en sede neutral. Donde se
+  usa, la tasa fija de más de 2.5 (`OVER25_SHRINK`) ya no entra: era la misma corrección con números viejos.
+- **Champions** (`clubelo.GAMMA` 0.2 → 0.5). En 1,234 partidos de copas de 2012-26, el error del ganador entre
+  ligas muy distintas baja 0.029.
+- **En los partidos reales desde octubre (1,273)** la diferencia todavía no se distingue de la suerte: ganador 0.984
+  → 0.983 (Pinnacle 0.964) y goles 0.673 → 0.674. Lo que sí se ve es que se separa menos de Pinnacle: 7.3 → 6.4
+  puntos en promedio, y los partidos a 20 puntos o más bajan de 39 a 23.
+- **Lo que no cambia:** el 🎯 y los parlays (solo miran a Pinnacle y el momio). El modelo sigue sin ganarle a
+  Pinnacle, y a los muy favoritos (70-80 de cada 100) todavía les da unos puntos de menos: es información que no
+  tiene, no una cuenta mal hecha. "Estirarlo" lo empeora.
+- **Lo que se probó y no aporta:** otra regularización, una ventaja de local fija y meter el xG dentro del ajuste.
+  El ajuste por suerte en la tabla (`table_lies`) está 2.5 veces grande, pero no toca ningún pick visible (solo las
+  apuestas sombra), y su escala ya la baja `shade_learner`: se dejó.
+- **La transición.** `dc_params` guarda con qué memoria se ajustó (`decay`). Si no es la del código, el morning o el
+  evening lo rehace antes del análisis (`refit_if_outdated`, 3 s). El sesgo por lado aprende solo de partidos desde
+  `SIDE_BIAS_SINCE` ([09](09-aprendizaje.md)).
 
 **Entre ellos salió del modelo (7-dic-2026, v2.22.0).** Hasta entonces, el 15% de los goles esperados venía de
 los últimos 8 partidos entre los dos (`h2h_stats.py`). El dueño pidió analizar los duelos a fondo y se midió en
@@ -113,7 +146,7 @@ La demostración con los partidos del 21-oct destapó dos errores silenciosos.
   historia se contaba con la ventana de la forma, que tiene 8 partidos como máximo: pesaba
   25% siempre. La forma son goles crudos sin ajustar por la fuerza del rival ni de la liga.
   - Ahora cuenta los partidos de los últimos 3 años (`load_team_history_counts`): 30 o más
-    → 75%, 15 o más → 55%, si no 25%.
+    → 75% (90% desde el 22-dic-26), 15 o más → 55%, si no 25%.
   - Prueba fuera de muestra con los ajustes semanales guardados (526 partidos, del 23-sep al
     20-oct), log-loss del 1X2: 1.066 con 25%, 1.014 con 55%, 0.996 con 75%. Mejoró en 21 de
     27 ligas.
@@ -420,27 +453,27 @@ mete 2.3 por partido en Noruega.
     partidos de Champions se habrían quedado sin ajuste, y el morning mandaba un ERROR
     cada día.
   - Por qué 120 días sirven (2-nov-26; antes 45): la fuerza de una liga (Elo promedio de sus
-    5 mejores clubes) se mueve unos pocos puntos al mes, y pesa con `GAMMA` = 0.2. Un club
+    5 mejores clubes) se mueve unos pocos puntos al mes, y pesa con `GAMMA`. Un club
     grande cambia 50-100 puntos en un año (FootballDatabase, 1-nov-26); el promedio de 5,
-    menos. En 4 meses son ~15 puntos, que con `GAMMA` pesan 3: los goles esperados cambian
-    menos de 0.5%. El 2-nov la API seguía en 502 y las páginas en 403; con 45 días la foto
+    menos. En 4 meses son ~15 puntos, que con `GAMMA` = 0.5 pesan 7: los goles esperados cambian
+    cerca del 1%. El 2-nov la API seguía en 502 y las páginas en 403; con 45 días la foto
     vencía el 6-dic y desde el 29-nov salía un ERROR diario sin nada que hacer.
 - **Fuerza de la liga** = Elo promedio de sus 5 mejores clubes (`league_strengths`; con menos
   de 3 clubes en ClubElo la liga no tiene fuerza). Foto del 22-oct: Inglaterra 1965, España
   1912, Alemania 1891, Italia 1860, Francia 1830 … Noruega 1642, Ucrania 1583.
 - **Ajuste** (`league_factor`, solo partidos entre ligas, `prediction_pipeline._stage_lambdas`):
   el reparto f que cuadra un partido promedio con la diferencia de fuerza de las dos ligas
-  (sin ventaja local: la de cada equipo ya está en sus goles), elevado a `GAMMA` = 0.2.
+  (sin ventaja local: la de cada equipo ya está en sus goles), elevado a `GAMMA` = 0.5 (0.2 hasta el 22-dic-26).
   Goles esperados λ local × f, λ visita / f; la forma del ensemble con el mismo reparto y su
-  Elo con 0.2 de la diferencia de fuerza. Misma liga: f = 1.
+  Elo con 0.5 de la diferencia de fuerza. Misma liga: f = 1.
 - **Por qué la liga y amortiguado.** En los 5 partidos de copas con goles esperados del
   programa y Pinnacle, distancia del Dixon-Coles a Pinnacle: 5.2 pts sin ajuste; 5.6 con el
   Elo de cada club; 12.3 con la diferencia de ligas completa (se pasa); 1.6 con el 20%
   (media 5.7 → 2.9). En 24 partidos el Elo de ClubElo solo quedó a 6.3 pts de Pinnacle y el
   programa a 13.3.
-- **Provisional.** Cinco partidos es poco. `model_vs_sharp.league_factor` guarda el factor de
-  cada partido ajustado (NULL = sin ajuste): con más partidos de copas se recalibra `GAMMA`
-  contra Pinnacle.
+- **Recalibrado el 22-dic-26** con 1,234 partidos de copas de 2012-26: 0.2 se quedaba corto (arriba,
+  "Memoria de un año"). `model_vs_sharp.league_factor` guarda el factor de
+  cada partido ajustado (NULL = sin ajuste), para volver a medirlo contra Pinnacle.
 - **Nombres.** `match_team` empareja por palabras (sin "fc", "fk"…) y solo con un candidato
   único; lo que no alcanza va en `SLUG_ALIAS` ("inter milan" también tiene "milan"; "bod/glimt"
   perdió la ø). Equipo sin club o liga sin fuerza: el partido va sin ajuste y sin pick.

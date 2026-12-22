@@ -1,3 +1,4 @@
+import math
 import sys
 import os
 import traceback
@@ -635,7 +636,9 @@ def _credible_xg(xg: dict | None) -> dict | None:
 # con 25% (lo que corría), 1.014 con 55% y 0.996 con 75%; mejor en 21 de
 # 27 ligas. La forma son goles crudos de los últimos 8 partidos, sin
 # ajustar por la fuerza del rival ni de la liga; Dixon-Coles sí.
-DC_WEIGHT_BY_HISTORY = ((30, 0.75), (15, 0.55), (0, 0.25))
+# 22-dic-26: con 30 o más, 75% → 90%. Con la memoria de un año,
+# en 102 mil partidos de 2015-26 el 90% es mejor en ganador y en goles.
+DC_WEIGHT_BY_HISTORY = ((30, 0.90), (15, 0.55), (0, 0.25))
 MIN_DC_WEIGHT = 0.5      # por debajo, el partido no se evalúa (ver _stage_lambdas)
 
 
@@ -644,6 +647,52 @@ def dc_weight_for(history: int) -> float:
         if history >= min_matches:
             return w
     return DC_WEIGHT_BY_HISTORY[-1][1]
+
+
+# Los goles del partido, cerca de lo que se mete en su liga (22-dic-26).
+# El total esperado se movía de más: donde el modelo decía muchos goles caían
+# menos, y al revés. Se acerca al promedio de la liga en los últimos
+# GOAL_LEVEL_DAYS días: total nuevo = promedio·(total/promedio)^GOAL_LEVEL_B·e^C,
+# con el mismo reparto entre los dos. B y C se aprendieron en 2015-20 y se
+# midieron en 2021-26: el error de más/menos 2.5 frente a las casas baja 62%.
+GOAL_LEVEL_DAYS = 240
+GOAL_LEVEL_MIN_N = 40
+GOAL_LEVEL_B = 0.48
+GOAL_LEVEL_C = 0.017
+
+
+def goal_level_factor(lambda_home: float, lambda_away: float, league_avg) -> float | None:
+    """Por cuánto se multiplican los goles de los dos equipos. None = no se toca."""
+    total = float(lambda_home) + float(lambda_away)
+    if not league_avg or league_avg <= 0 or total <= 0:
+        return None
+    return float((total / float(league_avg)) ** (GOAL_LEVEL_B - 1) * math.exp(GOAL_LEVEL_C))
+
+
+def load_league_goals(leagues) -> dict:
+    """{liga: goles por partido en los últimos GOAL_LEVEL_DAYS días}, solo con
+    GOAL_LEVEL_MIN_N partidos o más."""
+    df = pd.read_sql(_sql_text("""
+        SELECT league, AVG(home_goals + away_goals)::float AS goals, COUNT(*) AS n FROM matches
+        WHERE date >= CURRENT_DATE - CAST(:d AS int) AND home_goals IS NOT NULL AND away_goals IS NOT NULL
+          AND league = ANY(:l)
+        GROUP BY league HAVING COUNT(*) >= :n
+    """), engine, params={"d": GOAL_LEVEL_DAYS, "l": list(leagues), "n": GOAL_LEVEL_MIN_N})
+    return {r.league: float(r.goals) for r in df.itertuples()}
+
+
+def _safe_league_goals(df) -> dict:
+    """Los goles de las ligas de hoy, sin copas entre ligas ni torneos en sede
+    neutral (ahí el promedio no es de esos equipos). Vacío si no se puede leer:
+    los goles esperados quedan como salen."""
+    from src.features.clubelo import cross_league
+    try:
+        leagues = {_row_league_of(r) for _, r in df.iterrows()}
+        leagues = {lg for lg in leagues if lg and not cross_league(lg) and lg not in NEUTRAL_VENUE_LEAGUES}
+        return load_league_goals(leagues) if leagues else {}
+    except Exception as e:
+        log.warning(f"⚠️  Goles por liga ilegibles ({type(e).__name__}) — goles esperados sin acercar a la liga")
+        return {}
 
 
 def load_team_history_counts(years: int = 3) -> dict:
@@ -1064,12 +1113,19 @@ def _stage_lambdas(row, T, ctx, stats):
     lambda_home = min(lambda_home, LAMBDA_CAP)
     lambda_away = min(lambda_away, LAMBDA_CAP)
 
+    # El total, cerca de lo que se mete en su liga (goal_level_factor)
+    goal_level = goal_level_factor(lambda_home, lambda_away,
+                                   (getattr(ctx, "league_goals", None) or {}).get(_row_league_of(row)))
+    if goal_level is not None:
+        lambda_home = min(lambda_home * goal_level, LAMBDA_CAP)
+        lambda_away = min(lambda_away * goal_level, LAMBDA_CAP)
+        stats['goal_level'] += 1
+
     # Partido entre ligas distintas (22-oct-26): la fuerza de cada equipo es
     # la de SU liga (un gol en Noruega vale lo mismo que en la Premier). Los
     # goles esperados se reparten por la diferencia de fuerza de las dos
-    # ligas según ClubElo, amortiguada (GAMMA, provisional); el total casi no
-    # cambia. Medido en 5 partidos de copas: Dixon-Coles a 5.2 pts de
-    # Pinnacle sin ajuste, a 1.6 con él (src/features/clubelo.py).
+    # ligas según ClubElo, amortiguada (GAMMA); el total casi no cambia.
+    # Medido en 1,234 partidos de copas (src/features/clubelo.py).
     league_gap = None
     _cel = getattr(ctx, "clubelo", None) or {}
     if _cel and home in _cel and away in _cel:
@@ -1094,6 +1150,7 @@ def _stage_lambdas(row, T, ctx, stats):
     return SimpleNamespace(
         lambda_home=lambda_home, lambda_away=lambda_away,
         weather_mult=weather_mult, mle_w=_mle_w, dc_ok=dc_ok, league_gap=league_gap,
+        goal_level=goal_level,
         corners_prediction=corners_prediction,
         corners_confidence_delta=corners_confidence_delta,
         shots_prediction=shots_prediction,
@@ -1336,15 +1393,19 @@ def _stage_model_probabilities(row, T, L, ctx, stats):
     # =========================
     # Calibra over25 con la tasa histórica real de la liga.
     # Eredivisie (62%) ≠ Ligue 1 (48%) ≠ Argentina (38%).
-    # Blend: 80% Poisson + 20% tasa histórica de liga.
+    # Blend: 80% Poisson + 20% tasa histórica de liga. 22-dic-26: solo si los
+    # goles no se acercaron ya a lo reciente de la liga (goal_level_factor):
+    # serían dos correcciones de lo mismo, y la tasa fija es vieja (baja el
+    # más de 2.5 un punto de más contra las casas).
 
     league_key    = row.get("sport_key", "")
     league_over25 = get_over25_rate(league_key)
 
-    poisson_probs["over25"] = (
-        poisson_probs["over25"]  * (1 - OVER25_SHRINK)
-        + league_over25          * OVER25_SHRINK
-    )
+    if getattr(L, "goal_level", None) is None:
+        poisson_probs["over25"] = (
+            poisson_probs["over25"]  * (1 - OVER25_SHRINK)
+            + league_over25          * OVER25_SHRINK
+        )
     # J1 (ronda 15): shrink de BTTS a la tasa real de la liga —
     # simétrico al de over25. La independencia de Poisson sesga el BTTS
     # por liga (mide Q-BA: de −0.6pp en EPL a +6.7pp en Argentina, según
@@ -2552,6 +2613,7 @@ def _stage_select_bets(bets, row, ctx, T, L, M, F, C, model_deviation, stats=Non
                     "dc_rho_score": DC_RHO_SCORE,
                     "btts_shrink": BTTS_SHRINK,
                     "league_factors_version": LEAGUE_FACTORS_VERSION,
+                    "goal_level": round(L.goal_level, 3) if getattr(L, "goal_level", None) else None,
                     "fit_fingerprint": DC_FIT_FINGERPRINT,
                     "mle_final_grad": DC_FINAL_GRAD,
                     "kalman_confidence": round(_conf, 3),
@@ -3051,6 +3113,7 @@ def run_prediction_pipeline(dry_run: bool = False):
         current_bankroll=current_bankroll,
         hist_counts=_safe_history_counts(),
         clubelo=_safe_clubelo(df),
+        league_goals=_safe_league_goals(df),
     )
 
     # =========================

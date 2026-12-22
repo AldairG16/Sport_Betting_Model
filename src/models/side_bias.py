@@ -517,13 +517,14 @@ def read_pairs(days: int = WINDOW_DAYS) -> pd.DataFrame:
         conn.execute(text(LOW_SQL))
     # solo partidos desde que el modelo dejó de estar roto (MODEL_SINCE), que
     # la última corrida sí evaluó y con historia suficiente (no los de
-    # poca historia: no son la opinión normal del modelo)
-    from config.settings import MODEL_SINCE
+    # poca historia: no son la opinión normal del modelo). Y del modelo de hoy:
+    # el sesgo del anterior no es el suyo (SIDE_BIAS_SINCE, 22-dic-26)
+    from config.settings import MODEL_SINCE, SIDE_BIAS_SINCE
     return pd.read_sql(text(f"""
         SELECT * FROM model_vs_sharp
         WHERE match_date >= NOW() - INTERVAL '{int(days)} days'
           AND match_date >= CAST(:since AS timestamptz) AND {LEARNABLE}
-    """), engine, params={"since": MODEL_SINCE})
+    """), engine, params={"since": max(MODEL_SINCE, SIDE_BIAS_SINCE)})
 
 
 def recent(df: pd.DataFrame, days: int = WINDOW_DAYS, now=None) -> pd.DataFrame:

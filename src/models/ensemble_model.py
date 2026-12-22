@@ -13,7 +13,7 @@ Por qué un ensemble:
 Las tres señales:
   1. Dixon-Coles Poisson (form + xG + H2H)  → captura forma reciente
   2. ELO puro                                → captura nivel histórico
-  3. Form Gradient (attack/defense puro)     → captura momentum
+  3. Form Gradient (attack/defense puro)     → solo mide el acuerdo (22-dic-26)
 """
 
 import numpy as np
@@ -23,10 +23,15 @@ from src.features.team_form import KALMAN_BASELINE
 # =========================
 # PESOS BASE
 # =========================
+# 22-dic-26: fijos. Antes cambiaban con el acuerdo entre señales
+# (.60/.25/.15, .50/.30/.20 o .35/.45/.20). La forma son goles crudos de los
+# últimos 8 partidos, sin ajustar por el rival: en 102 mil partidos de 2015-26
+# el ganador sale mejor sin ella, y más en equipos con poca historia
+# (docs/07-modelo.md). Sigue contando para el acuerdo (la confianza).
 
-W_DIXON  = 0.50   # Dixon-Coles: señal principal (más sofisticada)
-W_ELO    = 0.30   # ELO: rating histórico de largo plazo
-W_FORM   = 0.20   # Form puro: momentum reciente sin ELO
+W_DIXON  = 0.60   # Dixon-Coles: ataque y defensa ajustados por rival
+W_ELO    = 0.40   # ELO: nivel histórico de largo plazo
+W_FORM   = 0.00   # Form puro: ya no mueve la probabilidad
 
 ELO_HOME_ADV  = 80    # Puntos ELO de ventaja local (calibrado Europa)
 ELO_SCALE     = 400   # Escala estándar ELO
@@ -171,11 +176,8 @@ def _agreement_band(agreement: float) -> str:
 def _adaptive_weights(agreement: float, elo_available: bool,
                        market: str | None = None) -> tuple[float, float, float]:
     """
-    Ajusta los pesos según el nivel de acuerdo entre señales.
-
-    Alta coincidencia → Dixon-Coles domina (es la señal más sofisticada)
-    Baja coincidencia → más peso a ELO (señal más estable a largo plazo)
-    Sin ELO           → redistribuye peso entre Dixon y Form
+    Los pesos de las tres señales: W_DIXON, W_ELO y W_FORM.
+    Sin ELO → se reparten entre Dixon y Form.
 
     Mejora #8: si `market` se provee y hay override en
     config/ensemble_weights.json para (market, agreement_band), usa esos
@@ -200,13 +202,7 @@ def _adaptive_weights(agreement: float, elo_available: bool,
             except (TypeError, ValueError):
                 pass   # mal formado, cae a defaults
 
-    # Defaults hardcoded (los mismos que antes)
-    if agreement >= 0.80:
-        return 0.60, 0.25, 0.15
-    elif agreement >= 0.50:
-        return 0.50, 0.30, 0.20
-    else:
-        return 0.35, 0.45, 0.20
+    return W_DIXON, W_ELO, W_FORM
 
 
 # =========================

@@ -264,6 +264,11 @@ cuando la corrección se mueve.
   Pinnacle, `learn()` normal. Medido local +1.6 / empate −0.8 / visita −0.8 pts → corrección
   +1.1 / −0.5 / −0.6. La de antes, +3.0 / −1.8 / −1.2, venía del modelo con el error y
   sobrecorregía; respaldo en `model_state` `side_bias_backup_1019`.
+- **Desde el 23-dic-26 aprende solo del modelo nuevo** (`SIDE_BIAS_SINCE`; [07](07-modelo.md), "Memoria de un año").
+  El modelo nuevo casi no favorece al local (+0.2 contra Pinnacle, antes +2.0). Hasta juntar 30 partidos conserva
+  la corrección de antes, que en el ganador le quita ~1.5 puntos de más al local y en goles todavía ayuda. El peso
+  del ancla no se reinicia.
+
 **Por región y en goles (23-oct-2026).** Con el modelo del 22-oct (142 partidos) el sesgo no
 era parejo y una sola corrección global (+1.1 al local) no servía:
 
