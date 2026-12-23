@@ -13,8 +13,8 @@ mercado no pesa nada en el pick; un pick por partido, el más firme; sin Telegra
 Cómo piensa, mercado por mercado:
   - Goles: lo que mete y recibe cada uno en su cancha (el local en casa y el visitante fuera, sus últimos
     VENUE_N), encogido hacia el promedio de su liga y cruzado contra el rival (ataque × defensa del otro ÷ lo
-    normal de la liga). Eso va mitad y mitad con los goles esperados del modelo del programa (Dixon-Coles, Elo,
-    xG y forma, SIN la corrección contra el mercado), con un toque de entre ellos: los goles de sus partidos,
+    normal de la liga). Eso pesa una cuarta parte (DATA_WEIGHT; la mitad hasta el 22-dic-26) y el resto los goles
+    esperados del modelo del programa (Dixon-Coles, Elo y xG, SIN la corrección contra el mercado), con un toque de entre ellos: los goles de sus partidos,
     con más peso cuantos más partidos haya y nunca más de H2H_MAX_W.
   - Con esos goles se simula el partido (todos los marcadores, Dixon-Coles): más y menos de 1.5, 2.5 y 3.5 y
     ambos anotan. El ganador: la mitad el modelo del programa y la mitad la simulación; la doble oportunidad
@@ -51,7 +51,10 @@ log = get_logger(__name__)
 SNAPSHOT_HOURS = 72           # los mismos 3 días que los picks del programa
 VENUE_N = 10                  # los últimos 10 del local en casa y del visitante fuera
 SHRINK_N = 5                  # con pocos partidos se parece a su liga (5 partidos "de liga" de más)
-DATA_WEIGHT = 0.5             # la vista del especialista contra los goles del modelo: mitad y mitad
+# Lo que mete y recibe cada uno contra los goles del modelo (22-dic-26: de la mitad a una cuarta parte; el dueño:
+# "baja los promedios de Por lógica a una cuarta parte"). El modelo ya sabe eso con un año de memoria y ajustado por
+# rival (dc_mle_fitter, 22-dic-26); 10 partidos sueltos traen mucha suerte. Historia y Champions: docs/08.
+DATA_WEIGHT = 0.25
 MODEL_1X2_WEIGHT = 0.5        # el ganador: mitad el modelo del programa, mitad la simulación
 H2H_MIN = 3                   # entre ellos cuenta con 3 partidos o más
 H2H_PRIOR = 8
@@ -234,8 +237,8 @@ def nudge(value: float, h2h_avg, n) -> tuple:
 
 
 def logic_lambdas(model_lam, data_lam, h2h_goals=None, h2h_n=0) -> tuple | None:
-    """(goles del local, goles del visitante, peso de entre ellos). Mitad el modelo y mitad los datos; con uno
-    solo, ese. Entre ellos mueve el total sin cambiar cómo se reparte."""
+    """(goles del local, goles del visitante, peso de entre ellos). DATA_WEIGHT los datos y el resto el modelo;
+    con uno solo, ese. Entre ellos mueve el total sin cambiar cómo se reparte."""
     if _ok_pair(model_lam) and _ok_pair(data_lam):
         lh = (1 - DATA_WEIGHT) * float(model_lam[0]) + DATA_WEIGHT * float(data_lam[0])
         la = (1 - DATA_WEIGHT) * float(model_lam[1]) + DATA_WEIGHT * float(data_lam[1])
@@ -599,7 +602,9 @@ def evaluate_match(r: dict, u, names: tuple, venue: dict, league_goals: dict, pr
              "goals": {"model": [_r(x, 2) for x in model_lam] if _ok_pair(model_lam) else None,
                        "data": [_r(x, 2) for x in data] if data else None,
                        "logic": [_r(lam[0], 2), _r(lam[1], 2)], "base": [_r(x, 2) for x in league],
-                       "h2h_w": _r(lam[2], 3)},
+                       "h2h_w": _r(lam[2], 3),
+                       # cuánto pesó "data" en este pick: los de antes del 22-dic-26 no lo traen y fueron mitad y mitad
+                       "data_w": DATA_WEIGHT if data and _ok_pair(model_lam) else None},
              "model_1x2": [_r(x, 3) for x in model], "sim_1x2": [_r(sim[k], 3) for k in ("home_win", "draw", "away_win")],
              "h2h": h2h, "props": pfacts, "europe": europe,
              # [mercado, texto, familia, lógica, normal, casas, momio americano, estimado]

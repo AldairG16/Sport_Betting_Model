@@ -82,7 +82,9 @@ def test_between_them_moves_a_little_and_never_more_than_a_quarter():
     assert 0 < L.h2h_weight(3) < L.h2h_weight(10) < L.h2h_weight(100) < L.H2H_MAX_W
     lh, la, w = L.logic_lambdas((1.5, 1.0), (1.5, 1.0), h2h_goals=6.0, h2h_n=50)
     assert 2.5 < lh + la < 2.5 + 0.25 * 3.5 and lh / la == pytest.approx(1.5)    # sube el total, igual reparto
-    assert L.logic_lambdas((2.0, 1.0), (1.0, 1.0))[:2] == pytest.approx((1.5, 1.0))   # mitad y mitad
+    # 22-dic-26: "baja los promedios de Por lógica a una cuarta parte"
+    assert L.DATA_WEIGHT == 0.25
+    assert L.logic_lambdas((2.0, 1.0), (1.0, 1.0))[:2] == pytest.approx((1.75, 1.0))
     assert L.logic_lambdas(None, (1.0, 1.0))[:2] == pytest.approx((1.0, 1.0))
     assert L.logic_lambdas(None, None) is None
 
@@ -108,7 +110,7 @@ def test_every_analyzed_match_gets_one_pick_with_its_reason_in_plain_words():
     assert 0.60 <= r["logic_prob"] <= 0.85 and r["base_prob"] < 0.5
     assert r["reason"].startswith("Borussia Dortmund en casa: ganó 7, empató 2 y perdió 1 de sus últimos 10")
     assert "entre ellos: Borussia Dortmund ganó 6" in r["reason"]
-    assert r["reason"].endswith("66 de cada 100 según la lógica (lo normal en su liga: 45).")
+    assert r["reason"].endswith("65 de cada 100 según la lógica (lo normal en su liga: 45).")
     f = r["facts"]
     json.dumps(f)                                                                # se guarda como JSONB
     fams = {m[2] for m in f["markets"]}
@@ -335,6 +337,7 @@ def test_the_tab_reads_the_table_again_only_when_it_changed(monkeypatch):
     c = dash.app.test_client()
     d = c.get("/api/board/logic").get_json()
     assert d["ok"] and d["upcoming"][0]["label"] == "Gana Borussia Dortmund" and d["rules"]["min_odds_us"] == "-500"
+    assert d["rules"]["data_w"] == L.DATA_WEIGHT                                 # la página dice cuánto pesa
     n = len(seen)
     c.get("/api/board/logic")
     assert len(seen) == n + 1                                                    # solo la versión
@@ -357,7 +360,7 @@ def _node(code: str):
     js = (Path(__file__).parent.parent / "dashboard" / "ui_es5.js").read_text(encoding="utf-8")
     fns = []
     for n in ("esc", "p100", "signed", "stakeTxt", "money", "gkPct", "gkUs", "gkVenue", "gkProp",
-              "gkEurope", "gkTimes", "gkLeagueLine",
+              "gkEurope", "gkTimes", "gkLeagueLine", "gkShare",
               "logicDetailHtml"):
         m = re.search(r"^function " + n + r"\(.*\}[ \t]*\n", js, re.M) or re.search(r"^function " + n + r"\(.*?^}\n", js, re.S | re.M)
         assert m, n
@@ -373,11 +376,33 @@ def test_the_detail_shows_every_market_with_the_logic_the_normal_and_the_casas()
     got = _node("var d = " + json.dumps({"facts": f}) + ";\nconsole.log(JSON.stringify(["
                 "logicDetailHtml(d, {market: 'home_win'}).replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ')]));")
     text = got[0]
-    assert "Goles esperados : Borussia Dortmund 2.4 · FC Augsburg 1.0" in text
+    assert "Goles esperados : Borussia Dortmund 2.3 · FC Augsburg 1.0" in text
     assert "Borussia Dortmund en casa 10 7-2-1 2.6 1.1" in text
     assert "Córners : se esperan 10.4 (lo normal en su liga 9.8) · Borussia Dortmund saca 6.1 y le sacan 3.9" in text
     assert "Entre ellos : 6 partidos" in text
-    assert "Gana Borussia Dortmund ← pick 66 45 +21 63 -230" in text
+    assert "Gana Borussia Dortmund ← pick 65 45 +20 63 -230" in text
+
+
+def test_the_detail_says_how_much_each_part_of_the_goals_weighed_in_that_pick():
+    # 22-dic-26: los promedios bajaron de la mitad a una cuarta parte; un pick de antes sigue diciendo mitad y mitad
+    f = _build()[0]["facts"]
+    assert f["goals"]["data_w"] == 0.25
+    old = {**f, "goals": {k: v for k, v in f["goals"].items() if k != "data_w"}}
+    alone = _build(venue={})[0]["facts"]                                         # sin historia: solo el programa
+    assert alone["goals"]["data"] is None and alone["goals"]["data_w"] is None
+    new, before, only = _node("var show = function(f){ return logicDetailHtml({facts: f}, {market: 'home_win'})"
+                              ".replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' '); };\nconsole.log(JSON.stringify(["
+                              + ", ".join(f"show({json.dumps(x)})" for x in (f, old, alone)) + "]));")
+    assert "(75 de cada 100 el programa 2.1-1.0 y 25 de cada 100 lo que mete y recibe cada uno " in new
+    assert "(mitad el programa 2.1-1.0 y mitad lo que mete y recibe cada uno " in before
+    assert "(el programa 2.1-1.0 y lo que mete y recibe cada uno —" in only
+
+
+def test_the_page_takes_the_weights_from_the_rules():
+    js = (Path(__file__).parent.parent / "dashboard" / "ui_es5.js").read_text(encoding="utf-8")
+    rule = js[js.index("el('gkrule').innerHTML"):js.index("gkFillLeagues();\n  renderGkAll();")]
+    assert "Math.round(r.data_w * 100)" in rule and "Math.round((1 - r.data_w) * 100)" in rule
+    assert "mitad" not in rule                                                   # un número escrito a mano se queda viejo
 
 
 def test_the_old_date_of_a_rescheduled_match_is_voided_here_too(monkeypatch):

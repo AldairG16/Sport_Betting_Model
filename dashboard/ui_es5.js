@@ -1404,13 +1404,19 @@ function gkProp(f, prop, name){
   return '<div>' + (prop === 'corners' ? '⛳' : '🟨') + ' <b>' + name + '</b>: se esperan ' + p.mu.toFixed(1) + ' (lo normal en su liga ' +
          p.league_mu.toFixed(1) + ')' + st + (who[0] || who[1] ? ' · ' + who.join(' · ') + ' por partido' : '') + '</div>';
 }
+// cuánto pesa cada parte de los goles: los picks de antes del 22-dic-26 no traen data_w y fueron mitad y mitad
+function gkShare(g, program){
+  if (g.model && g.data && !g.data_w) return 'mitad ';
+  if (!g.data_w) return '';
+  return Math.round((program ? 1 - g.data_w : g.data_w) * 100) + ' de cada 100 ';
+}
 function logicDetailHtml(d, pick){
   var f = d.facts || {}, g = f.goals || {}, v = f.venue || {}, b = f.h2h, eu = f.europe, h = '<div class="small" style="margin-top:6px">', i;
   var inLeague = eu ? ' en su liga' : '';
   if (g.logic) {
     h += '<div>⚽ <b>Goles esperados</b>: ' + esc(f.home) + ' ' + g.logic[0].toFixed(1) + ' · ' + esc(f.away) + ' ' + g.logic[1].toFixed(1) +
-         ' <span class="muted">(mitad el programa ' + (g.model ? g.model[0].toFixed(1) + '-' + g.model[1].toFixed(1) : '—') +
-         ' y mitad lo que mete y recibe cada uno ' + (g.data ? g.data[0].toFixed(1) + '-' + g.data[1].toFixed(1) : '—') +
+         ' <span class="muted">(' + gkShare(g, 1) + 'el programa ' + (g.model ? g.model[0].toFixed(1) + '-' + g.model[1].toFixed(1) : '—') +
+         ' y ' + gkShare(g, 0) + 'lo que mete y recibe cada uno ' + (g.data ? g.data[0].toFixed(1) + '-' + g.data[1].toFixed(1) : '—') +
          (eu ? ' en su liga y en la ' + esc(eu.comp_name) + ', con cómo les va en Europa a los de su liga' : '') +
          '; lo normal en ' + (eu ? 'la ' + esc(eu.comp_name) : 'su liga') + ' ' + g.base[0].toFixed(1) + '-' + g.base[1].toFixed(1) +
          (g.h2h_w ? '; entre ellos pesa ' + Math.round(g.h2h_w * 100) + ' de cada 100' : '') + ')</span></div>';
@@ -1671,7 +1677,7 @@ function renderLogic(){
   if (!_gk) return;
   var r = _gk.rules;
   el('gkrule').innerHTML = 'No mira lo que dicen las casas. Los goles salen de lo que mete y recibe cada uno en su cancha ' +
-    '(el local en casa y el visitante fuera, sus últimos ' + r.venue_n + ') contra lo normal de su liga, mitad y mitad con lo que espera el programa; ' +
+    '(el local en casa y el visitante fuera, sus últimos ' + r.venue_n + ') contra lo normal de su liga, que pesa ' + Math.round(r.data_w * 100) + ' de cada 100, y de lo que espera el programa, que pesa ' + Math.round((1 - r.data_w) * 100) + '; ' +
     'entre ellos (con ' + r.h2h_min + ' partidos o más) mueve un poco, nunca más de ' + Math.round(r.h2h_max * 100) + ' de cada 100. Con eso se simula el partido ' +
     '(todos los marcadores posibles): goles, ambos anotan, ganador y doble oportunidad. Córners y tarjetas: lo que saca y le sacan a cada uno contra su liga, ' +
     'y la rivalidad entre ellos. En la Champions, cada uno se mide contra su propia liga, se ajusta con cómo les va en Europa a los de esa liga ' +

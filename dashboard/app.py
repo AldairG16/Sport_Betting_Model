@@ -1168,7 +1168,7 @@ def api_board_logic():
         _LOGIC_CACHE.update(ver=key, data=logic_board(up.to_dict("records"), fams.to_dict("records")))
     return jsonify({"ok": True, **_LOGIC_CACHE["data"],
                     "rules": {"firm_min": _lp.FIRM_MIN, "firm_max": _lp.FIRM_MAX, "min_odds_us": _odds_us(_lp.MIN_ODDS),
-                              "venue_n": _lp.VENUE_N, "h2h_min": _lp.H2H_MIN, "h2h_max": _lp.H2H_MAX_W}})
+                              "venue_n": _lp.VENUE_N, "data_w": _lp.DATA_WEIGHT, "h2h_min": _lp.H2H_MIN, "h2h_max": _lp.H2H_MAX_W}})
 
 
 @app.route("/api/board/logic/played")

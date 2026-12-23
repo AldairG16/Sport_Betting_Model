@@ -4,7 +4,7 @@
 
 Un `.exe` que corre en la PC del dueño y se abre en el navegador: **http://127.0.0.1:5050**. Es
 `dashboard/app.py` (Flask) con `dashboard/ui_es5.js`; lee la base (no escribe, salvo su consumo y el
-respaldo). Versión en `VERSION` (2.33.0 en diciembre de 2026).
+respaldo). Versión en `VERSION` (2.33.1 en diciembre de 2026).
 
 **Pestañas** (6 desde v2.27.0, 10-dic-26: se agregó Castigados; 5 desde v2.23.0, 8-dic-26: Por lógica; 4 desde v2.20.0, 30-nov-26; antes eran 8). El dueño: "tenemos demasiadas pestañas, busca unirlas,
 compara cuáles se pueden unir y hazlo". Los nombres viejos (guardados en el navegador o en el enlace: `#dias`,
@@ -334,7 +334,8 @@ lógica" y eligió 1a, todos los mercados, 3a, 4a y 5a (la regla, en [08](08-pic
 - **Por jugar**, por día: hora, liga, los dos equipos, el pick (🏆 ganador, 🛡️ doble oportunidad, ⚽ goles, 🔁
   ambos anotan, ⛳ córners, 🟨 tarjetas) con su momio estimado de PlayDoit, "🧠 66 de cada 100 · lo normal en su
   liga 45 · las casas 63" y el porqué en una línea. Al abrirlo (`/api/board/logic/<id>`, solo entonces se lee
-  `facts`): los goles esperados (cuánto del programa y cuánto de los datos), cada equipo en su cancha (partidos,
+  `facts`): los goles esperados (cuánto del programa y cuánto de los datos; desde v2.33.1 con lo
+  que pesó cada parte en ese pick, `facts.goals.data_w`: los de antes del 22-dic-26 dicen mitad y mitad), cada equipo en su cancha (partidos,
   G-E-P, mete, recibe, anotó en, recibió gol en, más de 2.5), córners, tarjetas, entre ellos y **cada apuesta**
   con la lógica, lo normal, la diferencia (de los números redondeados: 66 y 45 dicen +21), las casas y PlayDoit.
 - **Cómo le va contra las casas** desde el 8-dic: cobrados, ganados, acierto, cuántos ganó de los que tenían

@@ -897,7 +897,8 @@ Cómo piensa (`logic_picks.evaluate_match`):
 - **Goles:** lo que mete y recibe el local en casa y el visitante fuera (sus últimos `VENUE_N` = 10, de
   `matches`, sumados en la base), encogidos hacia el promedio de su liga (`SHRINK_N` = 5 partidos "de liga" de
   más) y cruzados contra el rival: goles del local = lo que mete en casa × lo que recibe el visitante fuera ÷ lo
-  normal de los locales de la liga. Eso va **mitad y mitad** con los goles esperados del modelo del programa
+  normal de los locales de la liga. Eso pesa **una cuarta parte** (`DATA_WEIGHT`, 22-dic-26; antes la mitad, ver
+  abajo) y el resto los goles esperados del modelo del programa
   (`model_vs_sharp.lam_home/lam_away`, sin la corrección contra el mercado: `program_probs(r, None)`).
 - **Entre ellos** (`pair_history`, con córners y tarjetas desde `load_pairs(..., props=True)`): con 3 partidos o
   más mueve el total de goles, los córners y las tarjetas hacia lo de sus partidos, con más peso cuantos más
@@ -954,8 +955,8 @@ Ahora, en un partido de `CROSS_LEAGUES` (la Champions; la Europa y la Conference
 - **Lo que lleva en Europa esta temporada** (`_EUROPE_SQL`, desde el 1 de julio, `europe_form`): lo que metió y
   recibió contra lo normal de cada partido, con 4 partidos normales de más.
 - Todo eso, con su peso (`EUROPE_W`: 0.27 y 0.11 su liga, 0.33 y 0.16 Europa), por lo normal de la Champions del
-  último año, y ajustado para que un partido típico dé lo normal (`EUROPE_NORM`). Es la mitad de los datos; la
-  otra mitad sigue siendo el modelo del programa.
+  último año, y ajustado para que un partido típico dé lo normal (`EUROPE_NORM`). Es la parte de los datos
+  (una cuarta parte desde el 22-dic-26, antes la mitad); el resto sigue siendo el modelo del programa.
 
 **Cómo se midió** (scripts del 9-dic, sin escribir en la base): 2,542 partidos de Champions, Europa y Conference
 de ESPN de 2021-22 a 2026-27 (el mismo scoreboard público que ya usa `espn_history`) con la historia de liga de
@@ -980,3 +981,28 @@ empató 2 y perdió 0 de 5 …; en Europa, a los de Premier League y LaLiga les 
 
 **Los 9 de Champions del 9-dic** salieron con la forma de antes: se cobran, pero **se cuentan aparte**
 (`OLD_CROSS_UNTIL`) y no entran en "cómo le va contra las casas".
+
+**Los promedios, de la mitad a una cuarta parte (22-dic-26).** El dueño: "baja los promedios de Por lógica a una
+cuarta parte". Al arreglar la memoria del modelo ([07](07-modelo.md), "Memoria de un año"), los goles del programa ya
+salen de un año de partidos ajustados por rival; los últimos 10 en su cancha traen mucha suerte y a la mitad volvían a
+exagerar. El pick más firme de cada partido en la historia de las ligas (2021-26, cada partido solo con lo anterior, sin
+córners ni tarjetas ni entre ellos):
+
+| Peso de los promedios | Error en el ganador contra las casas | Error en 2.5 goles contra las casas | El pick dice / gana | Los de goles dicen / ganan |
+|---|---|---|---|---|
+| La mitad | +0.0223 | +0.0156 | 71.2 / 69.8 | 70.0 / 64.8 |
+| **Una cuarta parte** | +0.0208 | +0.0110 | 71.4 / **71.1** | 70.2 / **67.6** |
+| Nada | +0.0204 | +0.0092 | 71.6 / 71.5 | 70.6 / 69.2 |
+
+Con momio de las casas, los picks ganan 1 de cada 100 más de lo que ellas esperaban con la mitad (70.5 contra 69.6) y con
+una cuarta parte (71.5 contra 70.5): el pick dice mejor lo que va a pasar, pero no le gana más a las casas. Con nada sale
+un poco mejor todavía, pero la lógica sería el mismo modelo del programa: el dueño eligió una cuarta parte.
+
+En los partidos europeos (su parte de datos es `cross_lambdas`, no los promedios) se midió aparte, con el modelo nuevo:
+en los 385 de 2025-27, que ese cálculo no vio, una cuarta parte sale igual o apenas mejor (ganador −0.0023 ± 0.0038,
+goles −0.0017 ± 0.0049; solo Champions, 225: −0.0030 ± 0.0048 y −0.0030 ± 0.0062). En 2021-24 gana la mitad (+0.0080),
+pero con esos partidos se ajustó. Por eso pesa lo mismo en todos.
+
+Cada pick guarda cuánto pesó (`facts.goals.data_w`): los de antes no lo traen y fueron mitad y mitad. Así se pueden
+separar los de antes y los de después al medir contra las casas. El ganador sigue siendo mitad el modelo y mitad la
+simulación (`MODEL_1X2_WEIGHT`). No cambia el 🎯, los parlays ni Telegram.
