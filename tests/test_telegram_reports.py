@@ -9,7 +9,7 @@ recomendados en el dashboard. Ahora salen de program_picks y program_parlays.
 """
 
 import re
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -147,6 +147,25 @@ def test_a_won_parlay_shows_its_gain_with_the_bonus():
 
 
 # ─── semana ──────────────────────────────────────────────────────────────────
+
+def test_the_night_message_says_how_a_parlay_of_several_days_ended():
+    """v2.34.0 (23-dic-26): un parlay que empezó el jueves y acabó el sábado solo salía el jueves, "1 de 3
+    ganados hasta ahora". El que ya se había perdido antes no se repite cada noche."""
+    slot, kicks = "2026-11-05 20:00", ("2026-11-05 20:00", "2026-11-07 15:00", "2026-11-08 02:00")
+    legs = [{**_leg(i + 1, f"casa{i} vs visita{i}", 1.4, "win", kind="corrido", slot=slot), "day": DAY - timedelta(days=2),
+             "match_date": pd.Timestamp(k, tz="UTC")} for i, k in enumerate(kicks)]
+    assert len(TR.day_parlays(legs, DAY)) == 3 and TR.day_parlays(legs, DAY - timedelta(days=1)) == []
+    lost = [{**legs[0], "result": "loss"}] + legs[1:]
+    assert TR.day_parlays(lost, DAY) == [] and len(TR.day_parlays(lost, DAY - timedelta(days=2))) == 3
+    msg = TR.evening_text(DAY, [], TR.day_parlays(legs, DAY), [], {"matches": 0}, NIGHT, MX)
+    assert "✅ Parlay de 3 del jueves 5 al sábado 7 (3 partidos): ganado · apostando 50: <b>+92</b>" in msg
+    # la noche lee los de 3 días antes; un parlay no dura más
+    import inspect
+    import scripts.notify_telegram as nt
+    assert "TR.load_day_parlays(engine, today)" in inspect.getsource(nt.send_evening_summary)
+    from src.models.program_parlays import FLOW_HOURS
+    assert TR.PARLAY_SPAN_DAYS * 24 >= FLOW_HOURS
+
 
 def test_the_weekly_report_counts_targets_parlays_and_the_rest():
     picks = ([_pick(f"a{i} vs b{i}", "14:30", result="win", profit=0.4) for i in range(3)]

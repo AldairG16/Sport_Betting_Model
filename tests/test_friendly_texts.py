@@ -192,6 +192,36 @@ def test_singular_and_plural_read_right():
     assert "(n === 1 ? ' partido' : ' partidos')" in JS
 
 
+def test_the_new_parlays_say_their_days_and_the_lone_target_waits():
+    """v2.34.0 (23-dic-26), el dueño: "veo múltiples picks ganados pero el parlay sigue sin mostrar nada". El
+    nombre es el mismo que en Telegram (program_parlays.parlay_name) y el 🎯 sin parlay lo dice."""
+    if not shutil.which("node"):
+        pytest.skip("sin node")
+    code = "function _storeGet(k, d){ return d; }\n" + _js_functions("esc", "pxDays", "pxDay", "pxOpen", "pxAlone") + """
+      var PX_LADDER = {finde3: 3, finde6: 6, finde9: 9};
+      var k = function(t, m){ return {kickoff: t, key: m || 'x vs y'}; };
+      var c = {kind: 'corrido', seq: 1, slot: '2030-01-05T15:00:00+00:00', legs: [k('2030-01-05T15:00:00+00:00', 'a vs b'),
+               k('2030-01-07T03:00:00+00:00'), k('2030-01-05T20:00:00+00:00')], day: '2030-01-05', parlay: {status: 'pending'}};
+      var _px = {parlays: [c], rules: {flow_min: 3, flow_days: 3}};
+      var pk = {label: 'Gana C', rule: true};
+      var _up = [{key: 'a vs b', match_date: '2030-01-05T15:00:00+00:00', pick: pk},
+                 {key: 'c vs d', match_date: '2030-01-11T20:00:00+00:00', pick: pk},
+                 {key: 'e vs f', match_date: '2030-01-11T20:00:00+00:00', pick: {label: 'x', rule: false}},
+                 {key: 'g vs h', match_date: '2020-01-11T20:00:00+00:00', pick: pk}];
+      console.log(JSON.stringify([pxName(c), pxName({kind: 'corrido', seq: 2, slot: c.slot, legs: [c.legs[0], c.legs[2], c.legs[0]]}),
+        pxName({kind: 'finde9', seq: 1, slot: c.slot, legs: []}), pxName({kind: 'finde9', seq: 2, slot: c.slot, legs: []}),
+        pxOpen(c, '2030-01-07'), pxOpen({day: '2030-01-05', parlay: {status: 'loss'}}, '2030-01-07'),
+        pxAlone().replace(/<[^>]+>/g, '')]));"""
+    out = subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert out.returncode == 0, out.stderr
+    got = json.loads(out.stdout)
+    assert got[:4] == ["Parlay de 3 del sábado 5 al domingo 6", "Parlay de 3 del sábado 5 #2",
+                       "Parlay de 9 del fin de semana", "Segundo parlay de 9 del fin de semana"]
+    assert got[4:6] == [True, False]                       # el que sigue en juego se queda arriba; el perdido, no
+    assert got[6] == ("🎯 Espera compañía: Gana C (viernes 11 · 14:00). Un parlay necesita 3 recomendados que "
+                      "empiecen en 3 días; si no aparecen, ese partido queda fuera.")
+
+
 def test_the_old_jargon_is_gone_from_the_page():
     from dashboard.app import PAGE
     page = PAGE + re.sub(r"(^|\s)//.*$", "", JS, flags=re.M)          # lo que se ve, sin comentarios

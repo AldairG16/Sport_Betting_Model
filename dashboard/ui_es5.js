@@ -395,6 +395,7 @@ function loadUpcoming(){
     fillSelect('uleague', list.sort());
     renderDayBar();
     renderUp();
+    if (_px) renderParlay();                    // los 🎯 que esperan compañía (v2.34.0)
     // hoy: cuántos partidos y cuántos 🎯 (hasta v2.9.1 decía "🎯 Hoy: 6 picks" contando
     // todos los picks, aunque ninguno fuera 🎯)
     var today = mxday(), n = 0, good = 0;
@@ -1146,6 +1147,9 @@ function renderLogicCasas(c){
 // un horario (3 o más que empiezan juntos, con las alineaciones de todos).
 // v2.15.0 (16-nov-26): sábado y domingo, la escalera del fin de semana (de 3,
 // de 6 y de 9, también con las ligas de 70+ sin pago anticipado).
+// v2.34.0 (23-dic-26), el dueño: "veo múltiples picks ganados pero el parlay sigue
+// sin mostrar nada" → ningún 🎯 fuera: de 3 a 5 de cualquier día ('corrido') y dos
+// de 9 el fin de semana. Los que siguen en juego se quedan arriba hasta que terminan.
 var _px = null;
 function pxIcon(x){
   if (x.pa_paid && (x.result === 'win')) return '<span title="Pago anticipado: fue 2 goles arriba y PlayDoit la pagó como ganada">⚡✅</span>';
@@ -1186,7 +1190,19 @@ function pxOdds(p){
   return n > 1 ? 'más o menos 1 de cada ' + n + ' veces' : p100(p);
 }
 var PX_LADDER = {finde3: 3, finde6: 6, finde9: 9};
+// los días de México de un parlay: [primero, último]
+function pxDays(d){
+  var a = mxday(d.slot), b = a;
+  for (var i = 0; i < d.legs.length; i++) { var x = mxday(d.legs[i].kickoff); if (x > b) b = x; }
+  return [a, b];
+}
+function pxDay(ymd){ var p = ymd.split('-'); return DIAS[new Date(Date.UTC(+p[0], +p[1] - 1, +p[2], 12)).getUTCDay()].toLowerCase() + ' ' + (+p[2]); }
 function pxName(d){
+  if (d.kind === 'corrido') {
+    var ds = pxDays(d);
+    return 'Parlay de ' + d.legs.length + ' del ' + pxDay(ds[0]) + (ds[1] !== ds[0] ? ' al ' + pxDay(ds[1]) : '') + (d.seq > 1 ? ' #' + d.seq : '');
+  }
+  if (d.kind === 'finde9' && d.seq > 1) return 'Segundo parlay de 9 del fin de semana';
   if (d.kind === 'dia') return 'Parlay del día' + (d.seq > 1 ? ' (' + d.seq + ')' : '');
   if (PX_LADDER[d.kind]) return 'Parlay de ' + PX_LADDER[d.kind] + ' del fin de semana' + (d.seq > 1 ? ' (' + d.seq + ')' : '');
   return 'Parlay de las ' + mxtime(d.slot);
@@ -1196,16 +1212,18 @@ function pxBonus(p){
 }
 // other (25-nov-26): el gemelo de otros mercados, solo para medir
 function pxBlock(d, other){
-  var p = d.parlay, h = '<div class="small" style="margin:6px 0 4px"><b>' + pxName(d) + '</b> · ' + p.k + ' partidos' +
+  var p = d.parlay, ds = pxDays(d), several = ds[0] !== ds[1];
+  var h = '<div class="small" style="margin:6px 0 4px"><b>' + pxName(d) + '</b> · ' + p.k + ' partidos' +
     (other ? ' <span class="muted">(con otros mercados: solo para medir)</span>' :
      (d.kind === 'horario' ? ' <span class="muted">(empiezan a la misma hora: se arma ya con todas las alineaciones)</span>' : '') +
-     (PX_LADDER[d.kind] ? ' <span class="muted">(del fin de semana: cada parlay se apuesta aparte)</span>' : '')) + '</div>';
+     (d.kind === 'finde9' && d.seq > 1 ? ' <span class="muted">(8 partidos del otro de 9 y uno distinto: se apuesta aparte)</span>' : '') +
+     (d.kind === 'corrido' && several ? ' <span class="muted">(de varios días: se apuesta completo antes del primero)</span>' : '')) + '</div>';
   h += '<div class="tbl" style="margin-bottom:8px"><table><thead><tr><th>Hora</th><th>Partido</th><th>Apuesta</th><th>Momio</th>' +
        (other ? '<th class="hide-sm" title="De cada 100 partidos así, cuántas veces sale según las casas, sin su margen">Sale</th>' :
         '<th class="hide-sm" title="De cada 100 partidos así, cuántos gana este equipo según Pinnacle">Gana</th>') + '<th></th></tr></thead><tbody>';
   for (var i = 0; i < d.legs.length; i++) {
     var x = d.legs[i];
-    h += '<tr><td class="nw">' + mxtime(x.kickoff) + '</td><td>' + esc(x.match) + '<div class="small muted">' + esc(x.league) + '</div></td>' +
+    h += '<tr><td class="nw">' + (several ? pxDay(mxday(x.kickoff)).replace(/^(...)\S*/, '$1') + ' · ' : '') + mxtime(x.kickoff) + '</td><td>' + esc(x.match) + '<div class="small muted">' + esc(x.league) + '</div></td>' +
          '<td><b>' + esc(x.label) + '</b>' + (x.pa ? ' <span class="small" title="Pago anticipado: si va 2 goles arriba, PlayDoit la paga como ganada aunque luego le empaten">⚡</span>' : '') +
          pxLineup(x) + '</td><td class="nw">' + esc(x.odds_us || '') + '</td><td class="hide-sm nw" title="De cada 100 partidos así, cuántos gana según Pinnacle">' +
          (x.market === null || x.market === undefined ? '—' : Math.round(x.market * 100) + ' de 100') + '</td>' +
@@ -1218,12 +1236,29 @@ function pxBlock(d, other){
        (other ? '<span class="small muted">solo para medir: no es para apostar</span>' : pxReady(d)) + '</div></div>';
   return h;
 }
-// el historial de los parlays terminados (los de hoy que siguen pendientes, arriba)
+// ¿va arriba? los de hoy en adelante y los de antes que siguen en juego (un parlay puede durar 3 días)
+function pxOpen(d, today){ return d.day >= today || d.parlay.status === 'pending'; }
+// los 🎯 por jugar que todavía no van en ningún parlay (v2.34.0)
+function pxAlone(){
+  var seen = {}, out = [], i, j, now = new Date().getTime();
+  for (i = 0; i < _px.parlays.length; i++)
+    for (j = 0; j < _px.parlays[i].legs.length; j++) { var x = _px.parlays[i].legs[j]; seen[x.key + '|' + mxday(x.kickoff)] = 1; }
+  for (i = 0; i < _up.length; i++) {
+    var m = _up[i], pk = m.pick || {};
+    if (!pk.rule || !pk.label || pk.punished || new Date(m.match_date).getTime() <= now || seen[m.key + '|' + mxday(m.match_date)]) continue;
+    out.push('<b>' + esc(pk.label) + '</b> <span class="muted">(' + pxDay(mxday(m.match_date)) + ' · ' + mxtime(m.match_date) + ')</span>');
+  }
+  if (!out.length) return '';
+  return '<div class="small" style="margin:6px 0 10px">🎯 ' + (out.length === 1 ? 'Espera' : 'Esperan') + ' compañía: ' + out.join(', ') +
+    '. <span class="muted">Un parlay necesita ' + _px.rules.flow_min + ' recomendados que empiecen en ' + _px.rules.flow_days +
+    ' días; si no aparecen, ' + (out.length === 1 ? 'ese partido queda' : 'esos partidos quedan') + ' fuera.</span></div>';
+}
+// el historial de los parlays terminados (los que siguen en juego, arriba)
 function pxHist(list, today){
   var h = '';
   for (var i = 0; i < list.length; i++) {
     var d = list[i], p = d.parlay;
-    if (d.day >= today && p.status === 'pending') continue;
+    if (p.status === 'pending') continue;
     var legs = [];
     for (var j = 0; j < d.legs.length; j++)
       legs.push(pxIcon(d.legs[j]) + ' ' + esc(d.legs[j].label) + ' <span class="muted">· ' + esc(d.legs[j].match) + '</span>');
@@ -1236,34 +1271,38 @@ function pxHist(list, today){
 function renderParlay(){
   if (!_px) return;
   var i, h = '', today = mxday(), r = _px.rules;
-  el('xrule').innerHTML = '<b>Cómo se arma:</b> solo equipos muy favoritos (según Pinnacle ganan ' + Math.round(r.strong * 100) +
-    ' de cada 100 partidos así o más) que paguen ' + esc(r.min_odds_us) + ' o mejor' +
-    (r.price_band ? ' (los de menos de ' + Math.round(r.price_band * 100) + ' de cada 100, solo si su momio llega al mínimo)' : '') +
-    ', en ligas con pago anticipado ⚡ ' +
-    '(si el equipo va 2 goles arriba, PlayDoit la paga como ganada aunque luego le empaten). ' +
-    'PlayDoit suma un bono a la ganancia: 3 partidos +5%, 4 +7.5%, 5 +10%, 6 +15%, 9 +35%. ' +
-    '<b>De lunes a viernes:</b> el parlay del día, de ' + r.day_min + ' a ' + r.max_legs + ' partidos, y el de un horario, ' + r.slot_min +
-    ' o más que empiezan a la misma hora y no van en el del día, ya con las alineaciones. Ligas: ' + esc(r.leagues.join(', ')) + '. ' +
-    (r.ladder ? '<b>Sábado y domingo:</b> uno de ' + r.big + ' con los ' + r.big + ' más fuertes de los dos días (cuando alcanza) ' +
-      'y los demás en parlays de 3, en orden de hora. ' +
-      'Entran también los muy favoritos (' + Math.round(r.wide_fav * 100) + ' de cada 100 o más) de ' + esc(r.wide_leagues.join(', ')) +
-      ', y no entra un partido que empieza antes de las ' + r.ladder_from_hour + ':00 de México (habría que apostar de madrugada). ' +
-      'Cada parlay se apuesta aparte, y cada partido va en uno solo: si un equipo pierde, tumba un parlay, no varios.' : '');
+  var more = el('xmore') && el('xmore').open;             // si lo abrió, se queda abierto al actualizar
+  el('xrule').innerHTML = '<b>Todos los recomendados 🎯 van en un parlay</b>, del día que sea. Cada parlay se apuesta aparte, antes de su primer partido.<br>' +
+    '<b>De ' + r.flow_min + ' a ' + r.flow_max + ' partidos:</b> los que empiezan en los mismos ' + r.flow_days + ' días, en orden de hora. ' +
+    '<b>De ' + r.big + ', el fin de semana:</b> uno con los ' + r.big + ' más fuertes y, si hay ' + (r.big + 1) + ' recomendados o más, otro que cambia uno.' +
+    '<details id="xmore"' + (more ? ' open' : '') + '><summary>Ver el detalle</summary>' +
+    '🎯 = un equipo muy favorito (según Pinnacle gana ' + Math.round(r.strong * 100) + ' de cada 100 partidos así o más) que paga ' + esc(r.min_odds_us) + ' o mejor' +
+    (r.price_band ? '; si gana menos de ' + Math.round(r.price_band * 100) + ' de cada 100, solo cuando su momio llega al mínimo' : '') +
+    '. Ligas con pago anticipado ⚡ (si el equipo va 2 goles arriba, PlayDoit la paga como ganada aunque luego le empaten): ' + esc(r.leagues.join(', ')) +
+    '. Con ' + Math.round(r.wide_fav * 100) + ' de cada 100 o más, también: ' + esc(r.wide_leagues.join(', ')) + '.<br>' +
+    'El primer partido que queda se junta con los que siguen; si hay más de ' + r.flow_max + ' a la vista, van de ' + r.flow_min + ' en ' + r.flow_min +
+    '. Los dos de ' + r.big + ' comparten ' + (r.big - 1) + ' partidos; los demás van en un solo parlay. ' +
+    'Ningún parlay empieza antes de las ' + r.ladder_from_hour + ':00 de México.<br>' +
+    'PlayDoit suma un bono a la ganancia: 3 partidos +5%, 4 +7.5%, 5 +10%, 9 +35%.</details>';
   var next = [], lastDay = '';
-  for (i = _px.parlays.length - 1; i >= 0; i--) if (_px.parlays[i].day >= today) next.push(_px.parlays[i]);   // del más próximo
+  for (i = _px.parlays.length - 1; i >= 0; i--) if (pxOpen(_px.parlays[i], today)) next.push(_px.parlays[i]);   // del más próximo
   for (i = 0; i < next.length; i++) {
-    if (next[i].day !== lastDay) { h += '<div class="day">' + dayLabel(next[i].day) + '</div>'; lastDay = next[i].day; }
+    if (next[i].day !== lastDay) {
+      h += '<div class="day">' + dayLabel(next[i].day) + (next[i].day < today ? ' <span class="small muted">· siguen en juego</span>' : '') + '</div>';
+      lastDay = next[i].day;
+    }
     h += pxBlock(next[i]);
   }
-  el('xnext').innerHTML = h || '<div class="muted">Por ahora no hay parlay: entre semana ningún día tiene ' + r.day_min + ' equipos muy favoritos en las ligas con pago anticipado ' +
-    '(ni ' + r.slot_min + ' a la misma hora), y el fin de semana no hay 3. Se revisa cada 30 min; Telegram manda el parlay en la última revisión antes de su primer partido.</div>';
-  var t = _px.record.all, td = _px.record.dia, th = _px.record.horario, tf = _px.record.finde || {n: 0};
+  el('xnext').innerHTML = (h || '<div class="muted" style="margin-bottom:6px">Por ahora no hay parlay: hacen falta ' + r.flow_min + ' recomendados 🎯 que empiecen en ' +
+    r.flow_days + ' días. Se revisa cada 30 min; Telegram manda el parlay en la última revisión antes de su primer partido.</div>') + pxAlone();
+  var t = _px.record.all, tc = _px.record.corrido || {n: 0}, t9 = _px.record.finde9 || {n: 0}, ta = _px.record.antes || {n: 0};
   el('xkpis').innerHTML = kpi(t.n, 'Parlays terminados') + kpi(t.won, '✅ Ganados', 'pos') + kpi(t.lost, '❌ Perdidos', 'neg') +
     kpi(money(t.units), 'Apostando ' + stakeTxt() + ' a cada parlay (con el bono)', t.units >= 0 ? 'pos' : 'neg') +
     kpi(t.legs ? t.legs_won + ' / ' + t.legs : '—', 'Partidos de los parlays que salieron (' + p100(t.legs_hit) + ')') +
     kpi(t.pa, '⚡ Cobrados por ir 2 goles arriba') +
-    kpi(td.n ? money(td.units) + ' en ' + td.n : '—', 'Del día') + kpi(th.n ? money(th.units) + ' en ' + th.n : '—', 'De un horario') +
-    kpi(tf.n ? money(tf.units) + ' en ' + tf.n : '—', 'Del fin de semana');
+    kpi(tc.n ? money(tc.units) + ' en ' + tc.n : '—', 'De ' + r.flow_min + ' a ' + r.flow_max + ' (desde el 24 dic)') +
+    kpi(t9.n ? money(t9.units) + ' en ' + t9.n : '—', 'De 9') +
+    kpi(ta.n ? money(ta.units) + ' en ' + ta.n : '—', 'Los de antes (del día, de un horario, de 3 y de 6)');
   el('xhist').innerHTML = pxHist(_px.parlays, today) ||
     '<tr><td colspan="5" class="muted">Todavía no hay parlays con bono terminados: se guardan desde el 6 de noviembre.</td></tr>';
 }
@@ -1288,7 +1327,7 @@ function renderOther(){
     kpi(o.legs ? o.legs_won + ' / ' + o.legs : '—', 'Partidos que salieron con otros mercados (' + p100(o.legs_hit) + ')') +
     kpi(b.legs ? b.legs_won + ' / ' + b.legs : '—', 'Con el ganador (' + p100(b.legs_hit) + ')');
   var next = [], lastDay = '';
-  for (i = _pm.parlays.length - 1; i >= 0; i--) if (_pm.parlays[i].day >= today) next.push(_pm.parlays[i]);
+  for (i = _pm.parlays.length - 1; i >= 0; i--) if (pxOpen(_pm.parlays[i], today)) next.push(_pm.parlays[i]);
   for (i = 0; i < next.length; i++) {
     if (next[i].day !== lastDay) { h += '<div class="day">' + dayLabel(next[i].day) + '</div>'; lastDay = next[i].day; }
     h += pxBlock(next[i], true);

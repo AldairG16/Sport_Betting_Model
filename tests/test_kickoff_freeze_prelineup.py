@@ -126,7 +126,8 @@ def test_a_parlay_slot_freezes_when_espn_says_one_of_its_matches_started(monkeyp
     from tests.test_program_parlays import NOW
     eng = FakeEngine()
     slot = UTC("2030-01-08 19:45")                                   # el sistema: 19:45; ESPN: napoli a las 14:50
-    stored = pd.DataFrame([{"slot": slot, "match": "napoli vs lecce"}, {"slot": slot, "match": "roma vs como"}])
+    row = {"slot": slot, "day": pd.Timestamp("2030-01-08"), "rule": "bono", "kind": "corrido", "seq": 1}
+    stored = pd.DataFrame([{**row, "match": "napoli vs lecce"}, {**row, "match": "roma vs como"}])
     _parlay_patch(monkeypatch, stored, [{"home": "napoli", "away": "lecce", "kickoff": slot,
                                          "espn_kickoff": NOW - pd.Timedelta(minutes=10)}])
     assert PL.snapshot_parlays(engine=eng) == 0
@@ -140,9 +141,10 @@ def test_a_match_that_espn_says_started_does_not_enter_a_new_parlay(monkeypatch)
     eng = FakeEngine()
     _parlay_patch(monkeypatch, None, [{"home": "napoli", "away": "lecce", "kickoff": UTC("2030-01-08 17:45"),
                                        "espn_kickoff": NOW - pd.Timedelta(minutes=10)}])
-    # v2.9.0: sin napoli quedan 3 favoritos en horarios distintos, no alcanzan para el parlay del día
-    assert PL.snapshot_parlays(engine=eng) == 0
-    assert eng.statements("INSERT INTO program_parlays") == []
+    # v2.34.0: sin napoli quedan 3 favoritos ese día y hacen su parlay (antes hacían falta 4)
+    assert PL.snapshot_parlays(engine=eng) == 3
+    (_, params), = eng.statements("INSERT INTO program_parlays")
+    assert {params[f"match{k}"] for k in range(3)} == {"roma vs como", "inter vs genoa", "milan vs torino"}
 
 
 def test_the_daily_check_catches_a_pick_saved_after_the_real_kickoff():

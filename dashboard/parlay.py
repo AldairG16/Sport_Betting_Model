@@ -25,6 +25,9 @@ cuando vieron la alineación los de su primer horario.
 v2.16.0 (25-nov-26): el gemelo de otros mercados (rule 'medir'), solo para
 medir: los mismos partidos con la apuesta más segura de otro mercado. Se ve
 aparte, comparado con su parlay con bono (paired).
+
+v2.34.0 (23-dic-26): el corrido (de 3 a 5 🎯 de cualquier día, 'corrido') y los
+dos de 9 del fin de semana; los demás tipos quedan en el historial.
 """
 
 import math
@@ -37,7 +40,8 @@ from src.utils.min_odds import fmt_american, to_american
 WIN_LIKE = ("win", "half_win")
 LOSS_LIKE = ("loss", "half_loss")
 VOID = ("push", "stale")          # la pierna se anula y el parlay sigue con las demás
-KINDS = ("dia", "horario", "finde3", "finde6", "finde9")   # = program_parlays.KIND_ORDER
+KINDS = ("dia", "horario", "corrido", "finde3", "finde6", "finde9")   # = program_parlays.KIND_ORDER
+OLD_KINDS = ("dia", "horario", "finde3", "finde6")      # los de antes del 24-dic-26 (v2.34.0)
 LADDER_KINDS = ("finde3", "finde6", "finde9")
 
 
@@ -233,4 +237,5 @@ def parlay_board(legs: pd.DataFrame, live: pd.DataFrame | None, now=None, normal
                     "waiting": [x["match"] for x in need if not x["lineup_ok"]],
                     "legs": ls, "parlay": combine(ls)})
     return {"parlays": out, "record": {"all": record(out), **{k: record(out, k) for k in KINDS},
-                                       "finde": record(out, LADDER_KINDS)}}
+                                       "finde": record(out, LADDER_KINDS),
+                                       "antes": record(out, OLD_KINDS)}}

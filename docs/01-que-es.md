@@ -45,8 +45,9 @@ Los horarios exactos y quién dispara cada corrida están en [04](04-corridas-y-
    cada 100, solo cuando su momio llega al mínimo (12-nov; desde el 30-nov le puede faltar hasta 1%). Los partidos sin 🎯 dicen
    por qué no lo son ("no hay favorito claro", "paga muy poco (-667)", "esta liga no tiene pago anticipado").
 5. **El parlay** junta los 🎯 para cobrar el bono de PlayDoit por parlay (5% con 3 piernas, 7.5% con 4, 10%
-   con 5… 35% con 9, sobre la ganancia): de lunes a viernes, el del día o de un horario; sábado y domingo,
-   uno de 9 con los 9 más fuertes y los demás de 3. Cada partido va en un solo parlay (30-nov)
+   con 5… 35% con 9, sobre la ganancia). Desde el 23-dic ningún 🎯 queda fuera: van de 3 a 5 en orden de hora,
+   de cualquier día y hasta 3 días después del primero; el fin de semana, además, uno o dos de 9 con los más
+   fuertes. Cada partido va en un solo parlay, menos los 8 que comparten los dos de 9
    ([08](08-picks-y-parlays.md)).
 
 Todo se mide "apostando 50 a cada uno".
@@ -76,7 +77,7 @@ Todo se mide "apostando 50 a cada uno".
 |---|---|
 | Picks | Un pick por partido analizado, siempre; los filtros solo marcan 🎯, nunca quitan (22-oct) |
 | 🎯 | Favorito fuerte (≥65 de cada 100 según Pinnacle), -500 o mejor, liga con pago anticipado; el 🎯 de goles se quitó (5-nov). De 65 a 70, solo si el momio estimado llega al mínimo (12-nov), con 1% de tolerancia (30-nov). Más picks, no menos (14-nov): también el favorito de 70+ en 12 ligas de Europa y Asia sin pago anticipado, y ⭐ para el grande que viene ganando |
-| Parlays | Bono de PlayDoit: parlay del día de 4 a 6 piernas y parlays de un mismo horario de 3+, esperando alineaciones (5-nov). Sábado y domingo: uno de 9 con los 9 más fuertes y los demás de 3, con las ligas nuevas (16-nov); cada partido en un solo parlay (30-nov) |
+| Parlays | Bono de PlayDoit: parlay del día de 4 a 6 piernas y parlays de un mismo horario de 3+, esperando alineaciones (5-nov). Sábado y domingo: uno de 9 con los 9 más fuertes y los demás de 3, con las ligas nuevas (16-nov); cada partido en un solo parlay (30-nov). Ningún 🎯 fuera: de 3 a 5 de cualquier día y dos de 9 el fin de semana (23-dic) |
 | Dinero | Todo "apostando 50 a cada uno" (8-nov) |
 | Momios | Siempre americanos; los decimales solo internos |
 | Textos | Palabras normales: "de cada 100", "las casas", "recomendado", "ganancia"; nada de ROI, unidades, "pt" ni "mercado sin margen" |

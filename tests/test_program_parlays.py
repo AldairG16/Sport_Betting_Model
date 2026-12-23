@@ -86,59 +86,77 @@ def _leg(match, kick, p=0.70, odds=1.40, league="soccer_italy_serie_a"):
             "safety": p, "playdoit_odds": odds, "lineup": None, "pa": True}
 
 
-def test_the_day_parlay_takes_the_strongest_four_to_six_and_another_with_the_rest():
-    legs = [_leg(f"m{i} vs r{i}", f"2030-01-08 {10 + i}:00", p=0.66 + i / 100) for i in range(10)]
-    days = [p for p in PL.group_parlays(legs) if p["kind"] == "dia"]
-    assert [len(p["legs"]) for p in days] == [6, 4] and [p["seq"] for p in days] == [1, 2]
-    assert [x["match"] for x in days[0]["legs"]][:2] == ["m9 vs r9", "m8 vs r8"]      # del más fuerte
-    assert days[0]["slot"] == pd.Timestamp("2030-01-08 14:00", tz="UTC")             # su primer partido
-    assert {x["rank"] for x in days[0]["legs"]} == set(range(1, 7))
-    # 3 en el día no son parlay del día; 8 son uno de 6 (los otros 2 no alcanzan)
-    assert [p for p in PL.group_parlays(legs[:3]) if p["kind"] == "dia"] == []
-    assert [len(p["legs"]) for p in PL.group_parlays(legs[:8]) if p["kind"] == "dia"] == [6]
+# ─── el corrido: ningún 🎯 fuera (v2.34.0, 23-dic-26) ───────────────────────
+# El dueño: "veo múltiples picks ganados pero el parlay sigue sin mostrar nada": del 1 al 22-dic, 21 de 46 🎯
+# no iban en ninguno y ganaron 17. Eligió "la de ningún recomendado fuera y el segundo de 9".
+# 2030-01-05 es sábado y 2030-01-06 domingo; México es UTC-6
+
+SAT, SUN, MON, TUE = "2030-01-05", "2030-01-06", "2030-01-07", "2030-01-08"
 
 
-def test_three_or_more_starting_together_that_are_not_in_the_day_parlay_are_a_slot_parlay():
-    # v2.21.0 (30-nov-26, el dueño K2): cada partido en un solo parlay; antes el del horario repetía los del día
-    strong = [_leg(f"m{i} vs r{i}", f"2030-01-08 {14 + i}:00", p=0.80) for i in range(6)]
-    block = [_leg("a vs b", "2030-01-08 14:00"), _leg("c vs d", "2030-01-08 14:30"), _leg("e vs f", "2030-01-08 14:15")]
-    out = PL.group_parlays(strong + block)
-    (day,) = [p for p in out if p["kind"] == "dia"]
-    (slot,) = [p for p in out if p["kind"] == "horario"]
-    assert {x["match"] for x in day["legs"]} == {f"m{i} vs r{i}" for i in range(6)}
-    assert {x["match"] for x in slot["legs"]} == {"a vs b", "c vs d", "e vs f"}      # m0 (14:00) va en el del día
-    assert slot["slot"] == pd.Timestamp("2030-01-08 14:00", tz="UTC")
-    # 5 en el día: todos van en el del día y no queda horario (antes: el del día y otro de las 14:00 con 3 de ellos)
-    legs = block + [_leg("g vs h", "2030-01-08 19:00"), _leg("i vs j", "2030-01-08 20:00")]
-    assert [(p["kind"], len(p["legs"])) for p in PL.group_parlays(legs)] == [("dia", 5)]
+def _names(p):
+    return [x["match"] for x in sorted(p["legs"], key=lambda x: x["match_date"])]
+
+
+def test_two_on_tuesday_and_one_on_wednesday_already_make_a_parlay():
+    # 2-dic-26: Real Madrid, Liverpool y Barcelona ganaron y no iban en ningún parlay (no eran 4 el mismo día)
+    legs = [_leg("a vs b", f"{TUE} 20:00"), _leg("c vs d", f"{TUE} 17:45"), _leg("e vs f", "2030-01-09 20:00")]
+    (p,) = PL.group_parlays(legs)
+    assert (p["kind"], p["seq"]) == ("corrido", 1) and _names(p) == ["c vs d", "a vs b", "e vs f"]
+    assert p["slot"] == pd.Timestamp(f"{TUE} 17:45", tz="UTC")                       # se fija con su primer partido
+    assert {x["day"] for x in p["legs"]} == {pd.Timestamp(TUE).date()} and {x["rank"] for x in p["legs"]} == {1, 2, 3}
+    # con menos de 3 en 3 días no hay parlay (sin bono): 73 h después ya no se juntan
+    assert PL.group_parlays(legs[:2]) == []
+    assert PL.group_parlays(legs[:2] + [_leg("e vs f", "2030-01-11 18:46")]) == []
+    assert len(PL.group_parlays(legs[:2] + [_leg("e vs f", "2030-01-11 17:45")])) == 1
+
+
+def test_three_to_five_go_together_and_six_or_more_in_threes_by_hour():
+    legs = [_leg(f"m{i} vs r{i}", f"{TUE} {14 + i}:00", p=0.66 + i / 100) for i in range(9)]
+    sizes = lambda n: [len(p["legs"]) for p in PL.group_parlays(legs[:n])]
+    assert [sizes(n) for n in range(2, 10)] == [[], [3], [4], [5], [3, 3], [3, 4], [3, 5], [3, 3, 3]]
+    out = PL.group_parlays(legs[:8])
+    assert _names(out[0]) == ["m0 vs r0", "m1 vs r1", "m2 vs r2"] and [p["seq"] for p in out] == [1, 2]
+    assert len({x["match"] for p in out for x in p["legs"]}) == 8                     # cada partido en uno solo
+
+
+def test_every_league_with_a_target_enters_any_day():
+    # hasta v2.33.1, entre semana solo las de pago anticipado
+    fri = [_leg(f"f{i} vs g{i}", f"2030-01-04 {13 + i}:00") for i in range(2)]
+    wide = {**_leg("h vs i", "2030-01-04 18:00", p=0.80, league="soccer_sweden_allsvenskan"), "pa": False}
+    (p,) = PL.group_parlays(fri + [wide])
+    assert "h vs i" in _names(p)
+
+
+def test_a_dawn_match_enters_but_never_opens_a_parlay():
+    dawn = _leg("j vs k", f"{TUE} 10:30")                                             # 4:30 de México
+    legs = [_leg(f"m{i} vs r{i}", f"{TUE} {14 + i}:00") for i in range(3)]
+    (p,) = PL.group_parlays([dawn] + legs)
+    assert "j vs k" not in _names(p)                                                  # el boleto sería de madrugada
+    (p,) = PL.group_parlays([_leg("n vs o", f"{MON} 20:00"), dawn] + legs[:2])
+    assert _names(p) == ["n vs o", "j vs k", "m0 vs r0", "m1 vs r1"]
+    assert PL.ladder_hour_ok(pd.Timestamp(f"{SAT} 11:00", tz="UTC"))                  # 5:00 sí
 
 
 def test_a_late_match_in_mexico_counts_on_its_mexican_day():
-    legs = [_leg(f"m{i} vs r{i}", "2030-01-09 03:00") for i in range(2)] + \
-           [_leg(f"n{i} vs s{i}", "2030-01-08 18:00") for i in range(2)]
-    (p,) = [p for p in PL.group_parlays(legs) if p["kind"] == "dia"]                  # 21:00 del martes en México
-    assert p["legs"][0]["day"] == pd.Timestamp("2030-01-08").date()
+    legs = [_leg(f"m{i} vs r{i}", "2030-01-09 03:00") for i in range(3)]              # 21:00 del martes en México
+    (p,) = PL.group_parlays(legs)
+    assert p["legs"][0]["day"] == pd.Timestamp(TUE).date()
+    assert not PL.is_weekend(pd.Timestamp(f"{SAT} 05:00", tz="UTC"))                  # 23:00 del viernes en México
+    assert PL.weekend_of(pd.Timestamp(f"{MON} 05:00", tz="UTC")) == pd.Timestamp(SAT).date()   # 23:00 del domingo
 
 
 def test_a_match_in_a_fixed_parlay_does_not_enter_another():
-    legs = [_leg(f"m{i} vs r{i}", f"2030-01-08 {10 + i}:00") for i in range(9)]
-    out = PL.group_parlays(legs, exclude={"dia": {f"m{i} vs r{i}" for i in range(5)}},
-                           fixed_seq={pd.Timestamp("2030-01-08").date(): 1})
-    (p,) = [p for p in out if p["kind"] == "dia"]
-    assert p["seq"] == 2 and {x["match"] for x in p["legs"]} == {f"m{i} vs r{i}" for i in range(5, 9)}
-    # v2.21.0: tampoco uno de un horario ya fijo entra al del día (ni al revés)
-    out = PL.group_parlays(legs, exclude={"horario": {f"m{i} vs r{i}" for i in range(3)}})
-    assert {x["match"] for p in out for x in p["legs"]} == {f"m{i} vs r{i}" for i in range(3, 9)}
+    legs = [_leg(f"m{i} vs r{i}", f"{TUE} {14 + i}:00") for i in range(8)]
+    out = PL.group_parlays(legs, {f"m{i} vs r{i}" for i in range(3)}, fixed_seq={pd.Timestamp(TUE).date(): 1})
+    assert [(p["seq"], len(p["legs"])) for p in out] == [(2, 5)]                      # sigue la numeración del día
+    assert not {f"m{i} vs r{i}" for i in range(3)} & set(_names(out[0]))
 
 
-# ─── la escalera del fin de semana (v2.15.0, 16-nov-26; el dueño: A1) ───────
-# 2030-01-05 es sábado y 2030-01-06 domingo; México es UTC-6
-
-SAT, SUN = "2030-01-05", "2030-01-06"
-
+# ─── los dos de 9 del fin de semana ─────────────────────────────────────────
 
 def _weekend_legs():
-    """10 piernas de sábado y domingo (de 7:00 a 16:00 de México): la más fuerte es la última."""
+    """10 piernas de sábado y domingo (de 7:00 a 11:00 de México): la más fuerte es la última."""
     legs = [_leg(f"s{i} vs t{i}", f"{SAT} {13 + i}:00", p=0.66 + i / 100) for i in range(5)] + \
            [_leg(f"u{i} vs v{i}", f"{SUN} {13 + i}:00", p=0.71 + i / 100) for i in range(5)]
     legs[1] = {**legs[1], "league": "soccer_sweden_allsvenskan", "pa": False, "market_prob": 0.72}
@@ -151,69 +169,45 @@ def _weak_legs():
             _leg("w2 vs x2", f"{SUN} 21:00", p=0.65)]
 
 
-def test_the_weekend_has_the_nine_strongest_and_the_rest_in_threes_each_match_in_one():
-    # v2.21.0 (30-nov-26, el dueño K2): el de 9 con los 9 más fuertes y los demás de 3; ya no hay de 6
-    out = PL.group_parlays(_weekend_legs() + _weak_legs()[:2])
-    kinds = [p["kind"] for p in out]
-    assert "dia" not in kinds and "horario" not in kinds and "finde6" not in kinds
-    (nine,) = [p for p in out if p["kind"] == "finde9"]
-    (three,) = [p for p in out if p["kind"] == "finde3"]
-    assert "s0 vs t0" not in {x["match"] for x in nine["legs"]}            # la más débil no entra al de 9
-    assert nine["slot"] == pd.Timestamp(f"{SAT} 14:00", tz="UTC")           # se fija con su primer partido
-    assert any(x["league"] == "soccer_sweden_allsvenskan" for x in nine["legs"])   # la liga nueva (70+) entra
-    # los que no van en el de 9, de 3 en orden de hora
-    assert [x["match"] for x in sorted(three["legs"], key=lambda x: x["match_date"])] == \
-        ["s0 vs t0", "w0 vs x0", "w1 vs x1"]
-    assert three["seq"] == 1 and three["slot"] == pd.Timestamp(f"{SAT} 13:00", tz="UTC")
-    matches = [x["match"] for p in out for x in p["legs"]]
-    assert len(matches) == len(set(matches)) == 12                          # cada partido en uno solo
-    # 10: el de 9 y sobra el más débil; con menos de 9, solo de 3 en orden de hora; con menos de 3, nada
-    assert [(p["kind"], len(p["legs"])) for p in PL.group_parlays(_weekend_legs())] == [("finde9", 9)]
-    seven = PL.group_parlays(_weekend_legs()[:7])
-    assert [p["kind"] for p in seven] == ["finde3", "finde3"]
-    assert seven[1]["legs"][0]["day"] == pd.Timestamp(SAT).date() and \
-        {x["match"] for x in seven[1]["legs"]} == {"s3 vs t3", "s4 vs t4", "u0 vs v0"}
-    assert PL.group_parlays(_weekend_legs()[:2]) == []
-
-
-def test_weekdays_keep_their_parlays_without_the_new_leagues():
-    fri = [_leg(f"f{i} vs g{i}", f"2030-01-04 {13 + i}:00") for i in range(4)]
-    wide = _leg("h vs i", "2030-01-04 18:00", p=0.80, league="soccer_sweden_allsvenskan")
-    out = PL.group_parlays(fri + [{**wide, "pa": False}])
-    assert [p["kind"] for p in out] == ["dia"]
-    assert "h vs i" not in {x["match"] for x in out[0]["legs"]}            # entre semana, solo pago anticipado
-
-
-def test_a_ladder_leg_before_five_in_mexico_does_not_enter():
-    legs = _weekend_legs()[:3] + [_leg("j vs k", f"{SAT} 10:30")]          # 4:30 de México
-    out = PL.group_parlays(legs)
-    assert "j vs k" not in {x["match"] for p in out for x in p["legs"]}
-    assert PL.ladder_hour_ok(pd.Timestamp(f"{SAT} 11:00", tz="UTC"))        # 5:00 sí
-    # el domingo a la 1:00 de México (Japón) tampoco; el viernes en la noche es del viernes
-    assert not PL.ladder_hour_ok(pd.Timestamp(f"{SUN} 07:00", tz="UTC"))
-    assert not PL.is_weekend(pd.Timestamp(f"{SAT} 05:00", tz="UTC"))       # 23:00 del viernes en México
-    assert PL.weekend_of(pd.Timestamp("2030-01-07 05:00", tz="UTC")) == pd.Timestamp(SAT).date()   # 23:00 del domingo
-
-
-def test_a_fixed_weekend_parlay_keeps_its_matches_and_the_nine_is_one_per_weekend():
+def test_the_weekend_has_two_nines_that_share_the_eight_strongest():
     legs = _weekend_legs() + _weak_legs()
+    out = PL.group_parlays(legs)
+    assert [(p["kind"], p["seq"], len(p["legs"])) for p in out] == [("corrido", 1, 3), ("finde9", 1, 9), ("finde9", 2, 9)]
+    one, two = {x["match"] for x in out[1]["legs"]}, {x["match"] for x in out[2]["legs"]}
+    ranked = [x["match"] for x in PL._ranked(legs)]
+    assert one == set(ranked[:9]) and two == set(ranked[:8]) | {ranked[9]}            # los 8 más fuertes y el décimo
+    assert set(_names(out[0])) == {"w0 vs x0", "w1 vs x1", "w2 vs x2"}                # los demás, en su corrido
+    # 9: uno solo; 8: ninguno de 9, de 3 en orden de hora
+    assert [(p["kind"], len(p["legs"])) for p in PL.group_parlays(_weekend_legs()[1:])] == [("finde9", 9)]
+    assert [(p["kind"], len(p["legs"])) for p in PL.group_parlays(_weekend_legs()[2:])] == [("corrido", 3), ("corrido", 5)]
+
+
+def test_with_one_nine_fixed_the_other_takes_its_eight_left_and_the_strongest_free():
+    legs = _weekend_legs()
     sat = pd.Timestamp(SAT).date()
-    weak = {"s0 vs t0", "w0 vs x0", "w1 vs x1"}
-    # un 3 ya fijo con los más débiles: el de 9 sigue siendo de los 9 más fuertes y el 3 que queda sigue la numeración
-    out = PL.group_parlays(legs, exclude={"finde3": weak}, fixed_ladder={("finde3", sat): 1})
-    assert [(p["kind"], p["seq"]) for p in out] == [("finde9", 1)]          # sobra w2: no alcanza para otro de 3
-    assert not weak & {x["match"] for x in out[0]["legs"]}
-    # el de 9 ya fijo: sus partidos no entran a uno de 3 y no se arma otro de 9
     nine = {x["match"] for x in PL._ranked(legs)[:9]}
+    left = [x for x in legs if x["match"] != "s1 vs t1"]                              # su primer partido ya empezó
+    out = PL.group_parlays(left, nine, fixed_big={sat: {1: nine}})
+    (two,) = [p for p in out if p["kind"] == "finde9"]
+    assert two["seq"] == 2 and {x["match"] for x in two["legs"]} == (nine - {"s1 vs t1"}) | {"s0 vs t0"}
+    # si el que quedó fijo fue el segundo, falta el primero
+    (one,) = [p for p in PL.group_parlays(left, nine, fixed_big={sat: {2: nine}}) if p["kind"] == "finde9"]
+    assert one["seq"] == 1
+    # ya empezaron 2 de los 9: no hay segundo, y el que sobra no se queda en ninguno de 9
+    assert PL.group_parlays([x for x in left if x["match"] != "s2 vs t2"], nine, fixed_big={sat: {1: nine}}) == []
+    # los dos fijos: no hay un tercero, y sus partidos no entran al corrido
     more = [_leg(f"n{i} vs o{i}", f"{SUN} 14:{10 + i}", p=0.80) for i in range(9)]
-    out = PL.group_parlays(legs + more, exclude={"finde9": nine}, fixed_ladder={("finde9", sat): 1})
-    assert "finde9" not in [p["kind"] for p in out]
-    assert not nine & {x["match"] for p in out for x in p["legs"]}
-    assert [p["kind"] for p in out] == ["finde3"] * 4
-    # uno de 6 fijo de antes del cambio: sus partidos tampoco entran a otro
-    six = {x["match"] for x in PL._ranked(legs)[:6]}
-    out = PL.group_parlays(legs, exclude={"finde6": six}, fixed_ladder={("finde6", sat): 1})
-    assert not six & {x["match"] for p in out for x in p["legs"]} and "finde6" not in [p["kind"] for p in out]
+    out = PL.group_parlays(left + more, nine | {"s0 vs t0"}, fixed_big={sat: {1: nine, 2: nine}})
+    assert {p["kind"] for p in out} == {"corrido"} and not nine & {x["match"] for p in out for x in p["legs"]}
+
+
+def test_a_nine_never_opens_at_dawn():
+    legs = _weekend_legs()
+    legs[4] = {**legs[4], "match_date": pd.Timestamp(f"{SAT} 09:00", tz="UTC").to_pydatetime()}   # 3:00 de México
+    (nine,) = PL.group_parlays(legs)                                                  # quedan 9 sin él
+    assert nine["kind"] == "finde9" and "s4 vs t4" not in _names(nine)
+    legs[4] = {**legs[4], "match_date": pd.Timestamp(f"{SUN} 09:00", tz="UTC").to_pydatetime()}   # no es el primero
+    assert all("s4 vs t4" in _names(p) for p in PL.group_parlays(legs)) and len(PL.group_parlays(legs)) == 2
 
 
 def test_the_daily_check_finds_a_match_in_two_bonus_parlays():
@@ -225,6 +219,31 @@ def test_the_daily_check_finds_a_match_in_two_bonus_parlays():
             leg("bayern vs hsv", "finde3", day="2026-11-28"), leg("bayern vs hsv", "finde9", day="2026-11-28")]
     assert PL.shared_legs(rows) == ["west ham vs preston en 2 parlays (finde3, finde9)"]   # el 28-nov era la regla de antes
     assert PL.shared_legs(rows[2:4]) == []
+    # v2.34.0: los dos de 9 del mismo fin de semana comparten; tres parlays, o con otro tipo, no
+    nines = [leg("arsenal vs leeds", "finde9", day="2026-12-26"), leg("arsenal vs leeds", "finde9", 2, day="2026-12-26")]
+    assert PL.shared_legs(nines) == []
+    assert len(PL.shared_legs(nines + [leg("arsenal vs leeds", "corrido", day="2026-12-26")])) == 1
+
+
+def test_the_daily_check_finds_targets_left_out_that_could_go_together():
+    star = lambda m, t, **k: {"match": m, "match_date": pd.Timestamp(t, tz="UTC"), "changed_at": None, **k}
+    stars = [star("a vs b", f"{TUE} 17:45"), star("c vs d", f"{TUE} 20:00"), star("e vs f", "2030-01-09 20:00")]
+    assert PL.left_out(stars, []) == ["08-01: a vs b, c vs d, e vs f"]
+    assert PL.left_out(stars, stars[:1]) == []                                        # quedan 2: no alcanzan
+    assert PL.left_out(stars[:2] + [star("e vs f", "2030-01-11 12:00")], []) == []    # a 66 h: quizá no se conocía
+    # el tercero se volvió 🎯 cuando el parlay del primero ya se había cerrado (17:15, 30 min antes)
+    late = lambda t: stars[:2] + [{**stars[2], "changed_at": pd.Timestamp(t, tz="UTC")}]
+    assert PL.left_out(late("2030-01-09 19:00"), []) == PL.left_out(late(f"{TUE} 17:31"), []) == []
+    assert len(PL.left_out(late(f"{TUE} 17:01"), [])) == 1
+    # el primero de madrugada no abre parlay
+    assert PL.left_out([star("a vs b", f"{TUE} 10:00")] + stars[1:], []) == []
+
+
+def test_the_check_reads_the_targets_and_warns(monkeypatch):
+    import inspect
+    from src.utils import output_checks as OC
+    src = inspect.getsource(OC.run_output_checks)
+    assert "PL.left_out(stars, legs)" in src and "fuera de los parlays que sí se podían juntar" in src
 
 
 def test_ladder_names_sizes_and_the_bonus_of_nine():
@@ -234,6 +253,11 @@ def test_ladder_names_sizes_and_the_bonus_of_nine():
     assert PL.parlay_name("dia", 1, t) == "Parlay del día" and PL.parlay_name("horario", 1, t) == "Parlay de las 02:00"
     assert [PL.min_legs(k) for k in ("dia", "horario", "finde3", "finde6", "finde9")] == [4, 3, 3, 6, 9]
     assert PL.payout([1.4] * 9)["bonus"] == 0.35
+    # v2.34.0: el corrido dice cuántos partidos y sus días; el otro de 9 es el segundo
+    assert PL.parlay_name("finde9", 2, t) == "Segundo parlay de 9 del fin de semana"
+    assert PL.parlay_name("corrido", 1, t, 3, t + pd.Timedelta(hours=20)) == "Parlay de 3 del sábado 5"
+    assert PL.parlay_name("corrido", 2, t, 4, t + pd.Timedelta(days=2)) == "Parlay de 4 del sábado 5 al lunes 7 #2"
+    assert PL.min_legs("corrido") == 3 and PL.STORED_DAYS * 24 > PL.FLOW_HOURS
 
 
 def _ladder_reads(stored=None):
@@ -254,18 +278,18 @@ def test_the_snapshot_saves_the_weekend_parlays_and_a_fixed_match_is_not_reused(
         df for k, df in reads.items() if k in str(sql)))
     assert PL.snapshot_parlays(engine=eng) == 6                            # 6 piernas: dos de 3 (no alcanza el de 9)
     (_, params), = eng.statements("INSERT INTO program_parlays")
-    assert {params[f"kind{k}"] for k in range(6)} == {"finde3"} and params["day0"] == pd.Timestamp(SAT).date()
-    # uno de 3 ya quedó fijo con h0 (su primer partido empezó): h0 no entra a otro y el que queda es el #2
+    assert {params[f"kind{k}"] for k in range(6)} == {"corrido"} and params["day0"] == pd.Timestamp(SAT).date()
+    # uno ya quedó fijo con h0 (su primer partido empezó): h0 no entra a otro y el que queda es el #2
     eng = FakeEngine()
     stored = pd.DataFrame([{"slot": pd.Timestamp(f"{SAT} 11:58", tz="UTC"), "day": pd.Timestamp(SAT),
-                            "match": "h0 vs a0", "rule": "bono", "kind": "finde3", "seq": 1}])
+                            "match": "h0 vs a0", "rule": "bono", "kind": "corrido", "seq": 1}])
     reads = _ladder_reads(stored)
     monkeypatch.setattr(PL.pd, "read_sql", lambda sql, con=None, params=None, **kw: next(
         df for k, df in reads.items() if k in str(sql)))
-    assert PL.snapshot_parlays(engine=eng) == 3
+    assert PL.snapshot_parlays(engine=eng) == 5
     (_, params), = eng.statements("INSERT INTO program_parlays")
-    assert {params[f"match{k}"] for k in range(3)} == {"h1 vs a1", "h2 vs a2", "h3 vs a3"}
-    assert {params[f"seq{k}"] for k in range(3)} == {2}
+    assert {params[f"match{k}"] for k in range(5)} == {f"h{i} vs a{i}" for i in range(1, 6)}
+    assert {params[f"seq{k}"] for k in range(5)} == {2}
 
 
 def test_on_sunday_the_snapshot_still_knows_saturdays_fixed_parlays(monkeypatch):
@@ -284,7 +308,7 @@ def test_on_sunday_the_snapshot_still_knows_saturdays_fixed_parlays(monkeypatch)
                                         "kind": kind, "seq": seq}
     stored = pd.DataFrame([row(nine, "h0 vs a0", "finde9"), row(nine, "h1 vs a1", "finde9")]
                           + [row(nine, f"s{i} vs t{i}", "finde9") for i in range(7)]
-                          + [row(three, f"u{i} vs v{i}", "finde3") for i in range(3)])
+                          + [row(three, f"u{i} vs v{i}", "corrido") for i in range(3)])
     reads = {"FROM model_vs_sharp": mvs, "FROM upcoming_matches": pd.DataFrame([_up(h, a) for h, a in names]),
              "FROM program_parlays": stored, "playdoit_prices": pd.DataFrame(), "FROM matches": pd.DataFrame(),
              "FROM lineups": pd.DataFrame()}
@@ -300,8 +324,8 @@ def test_on_sunday_the_snapshot_still_knows_saturdays_fixed_parlays(monkeypatch)
     assert PL.snapshot_parlays(engine=eng) == 3
     (_, params), = eng.statements("INSERT INTO program_parlays")
     assert {params[f"match{k}"] for k in range(3)} == {"h2 vs a2", "h3 vs a3", "h4 vs a4"}   # h0 y h1 van en el de 9
-    assert {params[f"kind{k}"] for k in range(3)} == {"finde3"}
-    assert {params[f"seq{k}"] for k in range(3)} == {2}                    # el #1 es el del sábado
+    assert {params[f"kind{k}"] for k in range(3)} == {"corrido"}
+    assert {params[f"seq{k}"] for k in range(3)} == {1}                    # el #1 del domingo: el fijo es del sábado
 
 
 def test_the_ladder_announcement_and_the_daily_check():
@@ -310,7 +334,7 @@ def test_the_ladder_announcement_and_the_daily_check():
     rows = [_alert(i + 1, f"m{i} vs r{i}", kind="finde9", slot=slot, kick=slot + pd.Timedelta(hours=i))
             for i in range(9)]
     t = PA.alert_text(rows, MX)
-    assert "Parlay de 9 del fin de semana" in t and "9 partidos" in t and "9 +35%" in t and "cada partido va en uno solo" in t
+    assert "Parlay de 9 del fin de semana" in t and "9 partidos" in t and "9 +35%" in t and "comparten 8 partidos" in t
     assert PA.needs(rows) == rows[:1]                                       # alineación: la del primer horario
     good = [{**r, "match_date": r["match_date"]} for r in rows]
     assert OC.bono_parlay_problems(good) == []
@@ -322,12 +346,41 @@ def test_the_ladder_announcement_and_the_daily_check():
     assert OC.bono_parlay_problems([{**wide[0], "market_prob": 0.67}] + good[1:])   # 67 de una liga nueva: no
 
 
+def test_a_parlay_of_several_days_says_the_day_of_each_match():
+    slot = pd.Timestamp(f"{SAT} 15:00", tz="UTC")
+    rows = [_alert(i + 1, f"m{i} vs r{i}", kind="corrido", slot=slot, kick=slot + pd.Timedelta(days=i)) for i in range(3)]
+    t = PA.alert_text(rows, MX)
+    assert "🧩 <b>Parlay de 3 del sábado 5 al lunes 7</b> · 3 partidos" in t and "apuéstalo antes de las 08:55" in t
+    assert "<b>sáb 5 09:00</b>" in t and "<b>lun 7 09:00</b>" in t and "se apuesta completo antes del primero" in t
+    assert PA.needs(rows) == rows[:1]
+    same = PA.alert_text([{**x, "match_date": slot + pd.Timedelta(hours=i)} for i, x in enumerate(rows)], MX)
+    assert "Parlay de 3 del sábado 5</b>" in same and "<b>09:00</b>" in same and "varios días" not in same
+
+
+def test_the_daily_check_knows_the_new_parlay():
+    from src.utils import output_checks as OC
+    slot = pd.Timestamp(f"{TUE} 18:00", tz="UTC")
+    rows = [{**_alert(i + 1, f"m{i} vs r{i}", kind="corrido", slot=slot, kick=slot + pd.Timedelta(days=i)),
+             "league": "soccer_sweden_allsvenskan", "market_prob": 0.72} for i in range(3)]
+    assert OC.bono_parlay_problems(rows) == []                              # de 70+ de una liga nueva, entre semana
+    assert any("2 piernas" in x for x in OC.bono_parlay_problems(rows[:2]))
+    assert any("6 piernas" in x for x in OC.bono_parlay_problems(rows + [{**x, "match": x["match"] + "b"} for x in rows]))
+    far = [{**rows[2], "match_date": slot + pd.Timedelta(hours=73)}]
+    assert any("72 h" in x for x in OC.bono_parlay_problems(rows[:2] + far))
+    dawn = [{**rows[0], "slot": pd.Timestamp(f"{TUE} 09:00", tz="UTC"),
+             "match_date": pd.Timestamp(f"{TUE} {9 + i}:00", tz="UTC"), "match": f"z{i} vs y{i}"} for i in range(3)]
+    assert any("madrugada" in x for x in OC.bono_parlay_problems(dawn))
+
+
 def test_the_board_counts_the_ladder_apart():
     rows = [_row(i, result="win", kind="finde3", slot=f"{SAT} 15:00", kick=f"{SAT} 15:00", match=f"q{i} vs w{i}")
             for i in range(1, 4)]
     b = _board(rows)
     assert b["parlays"][0]["kind"] == "finde3" and b["record"]["finde"]["n"] == 1
     assert b["record"]["finde"]["units"] == pytest.approx((1.5 ** 3 - 1) * 1.05, abs=0.01)
+    assert b["record"]["antes"]["n"] == 1 and b["record"]["corrido"]["n"] == b["record"]["finde9"]["n"] == 0
+    new = _board([{**x, "kind": "corrido"} for x in rows])                  # v2.34.0: lo nuevo, aparte de lo de antes
+    assert new["record"]["corrido"]["n"] == 1 and new["record"]["antes"]["n"] == 0
 
 
 def test_the_table_moves_once_to_the_bonus_parlays_and_keeps_the_old_rule():
@@ -376,7 +429,7 @@ def test_the_snapshot_saves_the_day_parlay_until_its_first_leg_starts(monkeypatc
     assert "result IS NULL" in sql and "slot > :lock" in sql         # un borrador, nunca algo fijo ni liquidado
     (sql, params), = eng.statements("INSERT INTO program_parlays")
     assert "ON CONFLICT (slot, rule, kind, seq, rank)" in sql
-    assert params["rule0"] == "bono" and params["kind0"] == "dia" and params["seq0"] == 1 and params["pa0"] is True
+    assert params["rule0"] == "bono" and params["kind0"] == "corrido" and params["seq0"] == 1 and params["pa0"] is True
     assert params["slot0"] == pd.Timestamp("2030-01-08 17:45", tz="UTC")
     assert params["market0"] == "home_win" and params["label0"] == "Gana Napoli"
 
@@ -386,8 +439,9 @@ def test_a_fixed_day_parlay_keeps_its_matches(monkeypatch):
     stored = pd.DataFrame([{"slot": pd.Timestamp("2030-01-08 15:04", tz="UTC"), "day": pd.Timestamp("2030-01-08"),
                             "match": "napoli vs lecce", "rule": "bono", "kind": "dia", "seq": 1}])
     _patch(monkeypatch, _reads(stored))
-    assert PL.snapshot_parlays(engine=eng) == 0                      # quedan 3: no alcanzan para otro del día
-    assert eng.statements("INSERT INTO program_parlays") == []
+    assert PL.snapshot_parlays(engine=eng) == 3                      # quedan 3: hacen el suyo, sin el fijo
+    (_, params), = eng.statements("INSERT INTO program_parlays")
+    assert "napoli vs lecce" not in {params[f"match{k}"] for k in range(3)}
     (sql, _), = eng.statements("DELETE FROM program_parlays")
     assert "slot > :lock" in sql                                     # el fijo no se borra
 
@@ -575,6 +629,7 @@ def test_parlay_endpoint_and_tab(monkeypatch):
     assert d["ok"] and d["parlays"][0]["parlay"]["odds_bonus_us"] == "+437"
     assert d["rules"]["min_odds_us"] == "-500" and d["rules"]["strong"] == 0.65 and d["rules"]["bonus"]["6"] == 0.15
     assert d["rules"]["price_band"] == 0.70                           # la página dice que de 65 a 70 pide precio
+    assert (d["rules"]["flow_min"], d["rules"]["flow_max"], d["rules"]["flow_days"], d["rules"]["big"]) == (3, 5, 3, 9)
     assert "Champions League" in " ".join(d["rules"]["leagues"]) or d["rules"]["leagues"]
     html = c.get("/").get_data(as_text=True)
     for el_id in ('data-tab="parlay"', 'id="tab-parlay"', 'id="xrule"', 'id="xnext"', 'id="xkpis"', 'id="xhist"'):
@@ -622,6 +677,9 @@ def test_each_bonus_parlay_has_a_twin_with_the_same_matches_and_slot():
     assert {x["match"] for x in twin["legs"]} == {x["match"] for x in real["legs"]}
     assert all(x["market"] == "under_3.5" and x["rule"] == "medir" and x["pa"] is False for x in twin["legs"])
     assert [x["rank"] for x in twin["legs"]] == [1, 2, 3, 4] and twin["legs"][0]["day"] == real["legs"][0]["day"]
+    # el segundo de 9 repite 8 partidos del primero: sin gemelo
+    nines = [{**real, "kind": "finde9", "seq": n} for n in (1, 2)]
+    assert [t["seq"] for t in PL.twin_parlays(nines, {x["match"]: {**x, "market": "under_3.5"} for x in twin["legs"]})] == [1]
 
 
 def test_a_twin_skips_matches_without_a_safe_other_market_and_needs_three():

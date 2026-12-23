@@ -232,3 +232,15 @@ en todo el programa, la que ya se sabe que funciona; una prueba revisa que nadie
 y en goles, y ese solo número explicaba buena parte de la distancia a las casas. **Regla:** cada constante del modelo
 lleva al lado con qué partidos se midió. Y un cambio en el ajuste no espera al weekly: `dc_params` dice con qué
 memoria se hizo, el morning lo rehace si no coincide y la auditoría avisa si sigue sin coincidir (`memory_problems`).
+
+**Una regla que junta cosas también tiene que contar lo que deja fuera (23-dic-26).** El chequeo 16 revisaba cada
+parlay guardado y el 25 que ningún partido saliera dos veces; los dos en verde todo diciembre mientras 21 de 46 🎯 no
+iban en ningún parlay y ganaban 17. Lo vio el dueño ("veo múltiples picks ganados pero el parlay sigue sin mostrar
+nada"). **Regla:** al agrupar, filtrar o repartir, el chequeo cuenta también lo que no entró y por qué (el 29), y la
+pantalla lo dice ("Espera compañía").
+
+**Una simulación usa solo lo que se sabía a esa hora (23-dic-26).** Para los parlays nuevos, la primera cuenta decía que
+quedarían fuera 2.6 de cada 100 🎯 y que desde el 7-nov habrían dejado +737. Suponía conocidos los partidos de 3 días
+completos y el 🎯 **final** de cada uno. Con las corridas reales son 5 de cada 100, y con los momios de cada hora
+(`odds_history`), 14 de cada 100 y +539: uno de cada cuatro 🎯 se vuelve 🎯 en la última hora. **Regla:** antes de dar
+un número al dueño, repetir los partidos reales corrida por corrida con `odds_history`, no con el pick final.
