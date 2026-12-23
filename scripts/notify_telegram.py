@@ -949,7 +949,7 @@ def send_evening_summary(target_date=None):
         from src.utils.team_normalizer import normalize_team
         # los que terminan después de la noche, con el final de ESPN (18-nov-26)
         picks = TR.with_espn_finals(TR.load_picks(engine, a, b), TR.load_finals(engine, a, b), normalize_team)
-        msg = TR.evening_text(today, picks, TR.load_parlays(engine, today), TR.load_since(engine, now),
+        msg = TR.evening_text(today, picks, TR.load_day_parlays(engine, today), TR.load_since(engine, now),
                               TR.tomorrow_counts(engine, today, tz), now, tz)
     except Exception as e:
         log.error(f"❌ Resumen nocturno: no se pudieron leer los picks — no enviado: {e}")

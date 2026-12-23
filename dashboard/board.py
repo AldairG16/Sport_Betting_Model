@@ -616,8 +616,11 @@ def _parlay_items(parlays: list, today: str) -> list:
             continue
         slot = pd.Timestamp(d["slot"])
         slot = (slot.tz_convert("UTC") if slot.tzinfo else slot.tz_localize("UTC")) - pd.Timedelta(hours=6)
+        last = max((pd.Timestamp(y["kickoff"]).tz_convert("UTC") for y in d.get("legs") or []), default=None)
+        last = last - pd.Timedelta(hours=6) if last is not None else None
         played = x.get("status") in PLAYED
-        out.append({"date": d["day"], "league": "", "match": parlay_name(d.get("kind"), d.get("seq"), slot),
+        out.append({"date": d["day"], "league": "",
+                    "match": parlay_name(d.get("kind"), d.get("seq"), slot, x.get("k"), last),
                     "score": None, "type": f"{x.get('k')} partidos · {x.get('won_legs', 0)} ganados",
                     "family": "Parlay", "rule": True, "result": x["status"] if played else "pending",
                     "profit": x.get("profit") if played else None,

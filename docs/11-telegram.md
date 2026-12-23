@@ -136,6 +136,8 @@ el dashboard: `program_picks` (🎯 = sin `reason`) y los parlays con bono de `p
 - **Noche** (`send_evening_summary`): cómo terminó cada 🎯, cada parlay, cada uno de los demás picks (desde el
   18-nov; antes iban en una sola línea), los 🎯 desde el 22 oct (111 de 203 el 6-nov, lo mismo que el
   dashboard) y cuántos 🎯 hay mañana.
+  - **Un parlay de varios días** (v2.34.0, 23-dic-26) sale cada noche en que tuvo un partido, y dice cómo acabó la
+    última; si ya se había perdido, no se repite (`day_parlays`). Antes solo salía la noche en que empezó.
   - **Partidos que terminan tarde** (18-nov-26): a las 21:05 de México los de las 18:30 o más tarde todavía
     no se cobran (la liquidación espera 3 h y el resultado oficial). La noche los dejaba fuera sin decirlo:
     el 18-nov dijo "4 ganados y 0 perdidos · +177", con Corinthians 4-0 y Grêmio 0-0 perdidos (+77).
@@ -182,7 +184,9 @@ El dueño eligió solo 🎯 y parlays, en la última revisión. `src/models/fina
   - Los que salieron 🎯 en el mensaje de la mañana o en el avance de la noche y ya no lo son, con el porqué.
   - Los parlays con bono que se fijan ahí (`parlay_alerts.alert_text`). Desde v2.15.0 también los de la
     escalera del fin de semana ("Parlay de 3 del fin de semana #2", "Parlay de 9 del fin de semana"), con la
-    nota de que cada uno se apuesta aparte (desde v2.21.0, que cada partido va en uno solo).
+    nota de que cada uno se apuesta aparte (desde v2.21.0, que cada partido va en uno solo). Desde v2.34.0
+    (23-dic) se llaman por sus días ("Parlay de 3 del sábado 26 al domingo 27", "Segundo parlay de 9 del fin de
+    semana") y, si son de varios días, cada partido dice el suyo.
   - El 🎯 que no estaba en la mañana va marcado "nuevo". Solo en un día cuyo mensaje quedó guardado:
     `notify_telegram._remember_announced` guarda en `model_state 'telegram_announced'` los 🎯 y el día.
 - **Una vez**: cada partido y cada parlay sale una sola vez (`model_state 'telegram_final_picks'`). Si una corrida

@@ -55,7 +55,7 @@ update_upcoming_matches   →  upcoming_matches (cuotas de las casas europeas, P
 prediction_pipeline       →  model_vs_sharp (probabilidades del modelo y de Pinnacle por partido)
                               shadow_bets (candidatas sombra) · model_proposals (lo que propuso y por qué no)
 program_picks.snapshot    →  program_picks (el pick y el 🎯 de cada partido, con su motivo)
-program_parlays.snapshot  →  program_parlays (parlays del día y de cada horario)
+program_parlays.snapshot  →  program_parlays (de 3 a 5 🎯 y los de 9 del fin de semana)
 espn_lineups / lineup_alerts → lineups / lineup_alerts (quién juega y quién falta)
 match_blocks / final_alerts → Telegram (los partidos por bloques y con alineación; los parlays finales)
 fetch_results (+ fbdata, ESPN, TheSportsDB) → matches (marcador y estadísticas)

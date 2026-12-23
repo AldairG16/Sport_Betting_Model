@@ -281,8 +281,11 @@ def bono_parlay_problems(rows: list) -> list:
     escalera del fin de semana tiene justo 3, 6 o 9 piernas, todas de sábado o
     domingo (día de México) del mismo fin de semana, desde las
     LADDER_FROM_HOUR, y también puede llevar el favorito de 70+ de las ligas
-    nuevas (PP.WIDE_LEAGUES). rows: las piernas (slot, kind, seq, match,
-    market, league, market_prob, playdoit_odds; match_date si se tiene)."""
+    nuevas (PP.WIDE_LEAGUES). v2.34.0: el corrido lleva de FLOW_LEGS a FLOW_MAX,
+    de cualquier día y también de las ligas nuevas, hasta FLOW_HOURS después del
+    primero; en él y en los de 9 solo el primero tiene que empezar desde las
+    LADDER_FROM_HOUR. rows: las piernas (slot, kind, seq, match, market,
+    league, market_prob, playdoit_odds; match_date si se tiene)."""
     from src.models import program_parlays as PL
     from src.models import program_picks as PP
     groups = defaultdict(list)
@@ -292,23 +295,26 @@ def bono_parlay_problems(rows: list) -> list:
     for (slot, kind, seq), legs in groups.items():
         ladder = kind in PL.LADDER
         lo = PL.min_legs(kind)
-        hi = PL.LADDER[kind] if ladder else PL.MAX_LEGS
+        hi = PL.LADDER[kind] if ladder else PL.FLOW_MAX if kind == PL.FLOW else PL.MAX_LEGS
+        kicks = [PP._utc(x.get("match_date") if x.get("match_date") is not None else x["slot"]) for x in legs]
         name = f"{kind} {seq} de {slot[:16]}"
         if not lo <= len(legs) <= hi:
             bad.append(f"{name}: {len(legs)} piernas")
         if len({x["match"] for x in legs}) != len(legs):
             bad.append(f"{name}: un partido repetido")
         if ladder:
-            kicks = [x.get("match_date") if x.get("match_date") is not None else x["slot"] for x in legs]
-            if not all(PL.is_weekend(k) and PL.ladder_hour_ok(k) for k in kicks) or \
-                    len({PL.weekend_of(k) for k in kicks}) != 1:
-                bad.append(f"{name}: un partido fuera del fin de semana o de madrugada")
+            if not all(PL.is_weekend(k) for k in kicks) or len({PL.weekend_of(k) for k in kicks}) != 1:
+                bad.append(f"{name}: un partido fuera del fin de semana")
+        if kind == PL.FLOW and max(kicks) - min(kicks) > timedelta(hours=PL.FLOW_HOURS):
+            bad.append(f"{name}: un partido a más de {PL.FLOW_HOURS} h del primero")
+        if (ladder or kind == PL.FLOW) and not PL.ladder_hour_ok(min(kicks)):
+            bad.append(f"{name}: empieza de madrugada")
         for x in legs:
             p, o = _num(x.get("market_prob")), _num(x.get("playdoit_odds"))
             lg = x.get("league")
             if lg in PL.LEAGUES:
                 cut = PL.STRONG_FAV
-            elif ladder and lg in PL.LADDER_LEAGUES:
+            elif (ladder or kind == PL.FLOW) and lg in PL.LADDER_LEAGUES:
                 cut = PP.WIDE_FAV
             else:
                 cut = None
@@ -1387,7 +1393,8 @@ def run_output_checks(engine=None, normalize=None, days: int = 3) -> list:
             problems.append(f"Parlay y alineaciones: no se pudo revisar ({type(e).__name__})")
 
     # 25) cada partido en un solo parlay con bono (v2.21.0, 30-nov-26, el dueño K2): West
-    #     Ham el 21-nov y Hammarby el 28-nov iban en el de 3, el de 6 y el de 9, y tumbaron los tres
+    #     Ham el 21-nov y Hammarby el 28-nov iban en el de 3, el de 6 y el de 9, y tumbaron los tres.
+    #     Desde el 23-dic-26 (v2.34.0) solo comparten los dos de 9 del mismo fin de semana
     try:
         from src.models.program_parlays import shared_legs
         rows25 = q("""SELECT day, slot, kind, seq, match, match_date FROM program_parlays
@@ -1461,6 +1468,28 @@ def run_output_checks(engine=None, normalize=None, days: int = 3) -> list:
     except Exception as e:
         if "does not exist" not in str(e):        # la columna nace con el primer pick de v2.27.0
             problems.append(f"Picks castigados: no se pudo revisar ({type(e).__name__})")
+
+    # 29) ningún 🎯 fuera de los parlays (v2.34.0, 23-dic-26): del 1 al 22-dic, 21 de 46 🎯 no iban en ninguno y
+    #     ganaron 17. Si 3 o más ya empezaron sin parlay y se podían juntar, la regla no se cumplió
+    try:
+        from src.models import program_parlays as PL
+        since29 = {"d": days, "s": PL.FLOW_SINCE}
+        stars = q("""SELECT match, match_date, changed_at FROM program_picks
+                     WHERE market IN ('home_win', 'away_win') AND reason IS NULL AND punished IS NOT TRUE
+                       AND league = ANY(:lg) AND result IS DISTINCT FROM 'stale' AND match_date <= NOW()
+                       AND match_date >= GREATEST(NOW() - make_interval(days => :d),
+                                                  CAST(:s AS date) + INTERVAL '6 hours')""",
+                  lg=list(PL.LADDER_LEAGUES), **since29).to_dict("records")
+        legs = q("""SELECT match, match_date FROM program_parlays
+                    WHERE rule = 'bono' AND match_date >= NOW() - make_interval(days => :d)""",
+                 d=days + 1).to_dict("records") if stars else []
+        bad = PL.left_out(stars, legs)
+        seen.append(f"🎯 en su parlay ({len(stars)})")
+        if bad:
+            problems.append(f"🎯 fuera de los parlays que sí se podían juntar: {len(bad)} grupo(s) ({'; '.join(bad[:3])})")
+    except Exception as e:
+        if "does not exist" not in str(e):
+            problems.append(f"🎯 fuera de los parlays: no se pudo revisar ({type(e).__name__})")
 
     for p in problems:
         log.error(f"❌ Chequeo de salidas — {p}")

@@ -56,6 +56,7 @@ PICKS_SQL = """
     ORDER BY match_date, display
 """
 PARLAYS_SQL = "SELECT * FROM program_parlays WHERE rule = 'bono' AND day >= :d0 AND day <= :d1"
+PARLAY_SPAN_DAYS = 3        # un parlay llega a 3 días de su primer partido (program_parlays.FLOW_HOURS)
 
 
 # ─── piezas ──────────────────────────────────────────────────────────────────
@@ -243,7 +244,9 @@ def times_text(p) -> str | None:
 
 def parlay_name(d: dict, tz) -> str:
     from src.models.program_parlays import parlay_name as _name
-    return _name(d.get("kind"), d.get("seq"), _ts(d["slot"]).astimezone(tz))
+    legs = d.get("legs") or []
+    last = max((_ts(x["kickoff"]) for x in legs), default=_ts(d["slot"])).astimezone(tz)
+    return _name(d.get("kind"), d.get("seq"), _ts(d["slot"]).astimezone(tz), len(legs) or None, last)
 
 
 def parlays_of(rows: list) -> list:
@@ -414,6 +417,31 @@ def load_parlays(engine, d0, d1=None) -> list:
             return []
         raise
     return df.to_dict("records")
+
+
+def load_day_parlays(engine, day) -> list:
+    """Los parlays con bono del mensaje de la noche (v2.34.0, 23-dic-26): los que
+    empezaron ese día y los de días antes que tuvieron un partido ese día. Un
+    parlay puede durar 3 días: hasta entonces solo salía la noche del primero,
+    con lo que iba, y nunca se decía cómo acabó."""
+    day = pd.Timestamp(day).date()
+    return day_parlays(load_parlays(engine, day - timedelta(days=PARLAY_SPAN_DAYS), day), day)
+
+
+def day_parlays(rows: list, day) -> list:
+    """Función pura: las piernas de los parlays que tuvieron un partido ese día
+    (o empezaron ese día). El que ya se había perdido antes no se repite."""
+    from src.models.program_parlays import mx_day
+    groups = {}
+    for r in rows:
+        groups.setdefault((str(r.get("slot")), r.get("kind"), r.get("seq")), []).append(r)
+    out = []
+    for legs in groups.values():
+        when = [mx_day(x["match_date"]).date() for x in legs]
+        dead = any(_str(x.get("result")) == "loss" and w < day for x, w in zip(legs, when))
+        if any(pd.Timestamp(x["day"]).date() == day for x in legs) or (day in when and not dead):
+            out += legs
+    return out
 
 
 # los 🎯 liquidados desde el modelo corregido: la noche de Telegram y el

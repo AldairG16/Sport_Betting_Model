@@ -95,6 +95,32 @@ Eligió (K2):
     un parlay del día;
   - un partido que ya está en un parlay fijo no entra a ningún otro con bono.
 Desde SHARED_SINCE, output_checks (25) avisa si un partido sale en dos.
+
+23-dic-26 (v2.34.0), ningún 🎯 fuera y el segundo parlay de 9. El dueño: "veo
+múltiples picks ganados pero el parlay sigue sin mostrar nada". Del 1 al 22-dic,
+21 de los 46 🎯 no estaban en ningún parlay y ganaron 17 (los que sí, 13 de 25):
+entre semana hacían falta 4 el mismo día o 3 a la misma hora y de una liga con
+pago anticipado, el fin de semana sobraban los que no completaban 3, y ningún
+parlay pasaba de un día al otro. Eligió "la de ningún recomendado fuera y el
+segundo de 9":
+  - el corrido (FLOW): todos los 🎯 que no van en un parlay de 9, de cualquier
+    liga y cualquier día, en orden de hora. El primero que queda manda: con él
+    van los que empiezan en las FLOW_HOURS siguientes; si son de 3 a 5, entran
+    todos; si son 6 o más, los 3 primeros. Reemplaza al del día, al de un
+    horario y a los de 3 del fin de semana (sus tipos quedan para leer lo
+    guardado);
+  - los de 9 (BIG): con 10 🎯 o más en el fin de semana salen dos, uno con los
+    9 más fuertes y otro con los 8 más fuertes y el décimo. Es la única pareja
+    que repite partidos;
+  - un partido antes de las LADDER_FROM_HOUR ya entra, si no es el primero de
+    su parlay (el boleto se tendría que hacer de madrugada).
+En la historia (639 semanas de 2012 a 2026, los 🎯 al precio de PlayDoit y solo
+con los partidos que el programa conoce a cada hora) deja unos +44 por semana
+apostando 50 a cada uno, contra +20 de antes, con 149 apostados en vez de 90.
+Quedan fuera los que no tienen otros 2 en 3 días al cerrar el boleto: en los
+partidos reales del 7-nov al 22-dic, con los momios de cada hora, 14 de 98 (con
+la regla de antes, 31 de 92), casi todos porque se volvieron 🎯 en la última
+hora. output_checks (29) avisa si quedan fuera 3 que sí se podían juntar.
 """
 
 import math
@@ -115,7 +141,7 @@ PRICE_BAND = PP.PRICE_BAND     # por debajo, la pierna exige que su momio llegue
 MIN_LEG_ODDS = PP.MIN_FAV_ODDS
 # El bono del boleto de PlayDoit sobre la ganancia, por número de selecciones (5-nov-26)
 BONUS = {3: 0.05, 4: 0.075, 5: 0.10, 6: 0.15, 7: 0.20, 8: 0.25, 9: 0.35}
-MAX_LEGS = 6                  # el dueño: de 4 a 6
+MAX_LEGS = 6                  # el dueño: de 4 a 6 (el del día, hasta el 23-dic-26)
 DAY_MIN_LEGS = 4
 SLOT_MIN_LEGS = 3
 MIN_BLOCK_LEGS = SLOT_MIN_LEGS
@@ -128,15 +154,25 @@ BIG = "finde9"                       # v2.21.0 (el dueño, K2): el de 9 con los 
 SHARED_SINCE = "2026-12-01"          # desde aquí cada partido va en un solo parlay con bono (output_checks 25)
 LADDER_FROM_HOUR = 5                 # antes de las 5:00 de México no entra (12:30 de Londres en verano = 5:30)
 LADDER_LEAGUES = tuple(LEAGUES) + tuple(x for x in PP.WIDE_LEAGUES if x not in LEAGUES)
-KIND_ORDER = ("dia", "horario", "finde3", "finde6", "finde9")
+# El corrido (v2.34.0, 23-dic-26, el dueño: "ningún recomendado fuera"): los 🎯 que no van en uno de 9
+FLOW = "corrido"
+FLOW_LEGS = 3                        # de 3 a 5: con 6 o más a la vista, los 3 primeros y sigue el siguiente
+FLOW_MAX = 2 * FLOW_LEGS - 1
+FLOW_HOURS = 72                      # lo que ve el programa hacia adelante (PP.SNAPSHOT_HOURS)
+FLOW_SINCE = "2026-12-24"            # desde aquí el chequeo 29 busca 🎯 que quedaron fuera (día de México)
+FLOW_KNOWN_HOURS = 60                # lo que ya se conocía al fijarse: las corridas de la mañana y la noche ven 72 h
+FLOW_LAST_RUN = 35                   # minutos: la última revisión antes de un partido es 5-35 min antes (:00 y :30)
+KIND_ORDER = ("dia", "horario", "corrido", "finde3", "finde6", "finde9")
+DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 LOCK_MINUTES = 5             # la misma ventana de snapshot_picks: un partido a 5 min ya no se toca
 # 8-dic-26: snapshot_parlays lee los parlays guardados de STORED_DAYS días
 # para saber qué partidos ya van en uno fijo. Con 1 día, el de 9 del sábado
 # 12:30 (UTC) se olvidaba el domingo a las 12:45 aunque dos de sus partidos
 # jugaban el domingo, y entraron también a uno de 3 (Ajax y Besiktas, 6-dic;
 # lo vio output_checks 25). Un fin de semana va del sábado a las 5:00 de
-# México al lunes 6:00 UTC (43 h): 3 días lo cubren con margen.
-STORED_DAYS = 3
+# México al lunes 6:00 UTC (43 h): 3 días lo cubrían. Desde el 23-dic-26 un
+# corrido llega a FLOW_HOURS (3 días) de su primer partido: 4 días.
+STORED_DAYS = 4
 BLOCK_MINUTES = 30           # mismo horario: hasta 30 min después del primero (el dueño, 4-nov-26)
 MX_OFFSET = pd.Timedelta(hours=6)    # México, UTC-6 fijo
 SETTLED = ("win", "loss", "push", "half_win", "half_loss")
@@ -223,10 +259,20 @@ def min_legs(kind) -> int:
     return DAY_MIN_LEGS if kind == "dia" else SLOT_MIN_LEGS
 
 
-def parlay_name(kind, seq, slot_local) -> str:
-    """El nombre que lee el dueño: "Parlay del día", "Parlay de las 13:00",
-    "Parlay de 3 del fin de semana #2", "Parlay de 9 del fin de semana"."""
+def parlay_name(kind, seq, slot_local, k=None, last_local=None) -> str:
+    """El nombre que lee el dueño: "Parlay de 3 del sábado 26 al domingo 27",
+    "Parlay de 4 del martes 29 #2" (el corrido: k partidos, el último empieza en
+    last_local), "Parlay de 9 del fin de semana" y "Segundo parlay de 9 del fin
+    de semana"; los de antes, "Parlay del día", "Parlay de las 13:00" y
+    "Parlay de 3 del fin de semana #2"."""
     seq = int(seq or 1)
+    if kind == FLOW:
+        first, last = slot_local, last_local if last_local is not None else slot_local
+        return ("Parlay" + (f" de {k}" if k else "") + f" del {DIAS[first.weekday()]} {first.day}"
+                + (f" al {DIAS[last.weekday()]} {last.day}" if (last.month, last.day) != (first.month, first.day) else "")
+                + (f" #{seq}" if seq > 1 else ""))
+    if kind == BIG and seq > 1:
+        return "Segundo parlay de 9 del fin de semana"
     if kind == "dia":
         return "Parlay del día" + (f" #{seq}" if seq > 1 else "")
     if kind in LADDER:
@@ -299,9 +345,8 @@ def strong_leg(r: dict, u, ratio=None, bias=None, weak=None, leagues=LEAGUES) ->
     """El favorito fuerte de un partido de model_vs_sharp con los momios de
     ahora (u): el 🎯 de PP.strong_favourite (65%+ en Pinnacle sin margen con
     pago anticipado, 70+ en PP.WIDE_LEAGUES), −500 o más largo y sin 4+
-    titulares fuera (weak). Solo en `leagues`: el parlay de entre semana usa
-    las de pago anticipado (LEAGUES); la escalera, también las de
-    PP.WIDE_LEAGUES (LADDER_LEAGUES)."""
+    titulares fuera (weak). Solo en `leagues`: los parlays usan LADDER_LEAGUES,
+    las de pago anticipado y las de PP.WIDE_LEAGUES."""
     if str(r.get("league") or "") not in leagues:
         return None
     fav = PP.strong_favourite(PP._candidates_of(r, u, None, ratio, bias), r.get("league"))
@@ -363,6 +408,8 @@ def twin_parlays(parlays: list, others: dict) -> list:
     una se queda fuera; con menos de OTHER_MIN_LEGS no hay gemelo."""
     out = []
     for p in parlays:
+        if p["kind"] == BIG and p["seq"] > 1:      # repite 8 partidos del primero: su gemelo no mide nada nuevo
+            continue
         legs = [others[x["match"]] for x in p["legs"] if x["match"] in others]
         if len(legs) < OTHER_MIN_LEGS:
             continue
@@ -373,38 +420,68 @@ def twin_parlays(parlays: list, others: dict) -> list:
     return out
 
 
-def ladder_parlays(legs: list, saturday, exclude: dict | None = None, fixed: dict | None = None) -> list:
-    """Función pura: los parlays de un fin de semana. Cada partido va en uno
-    solo (v2.21.0, 30-nov-26, el dueño K2; antes, v2.15.0, uno iba en el de 3,
-    el de 6 y el de 9):
-    - de 9 (BIG): las 9 más fuertes, uno por fin de semana: si ya quedó fijo
-      (fixed), no se arma otro;
-    - de 3 ('finde3'): las demás, en orden de hora, de 3 en 3; se numeran
-      después de los fijos.
-    Un partido de un parlay ya fijo de cualquier tipo (exclude) no entra a
-    otro. fixed: {(tipo, sábado): cuántos de ese tipo ya quedaron fijos}."""
-    exclude, fixed = exclude or {}, fixed or {}
-    used = set().union(*(exclude.get(k, set()) for k in LADDER))
-    big = []
-    if not fixed.get((BIG, saturday)):
-        free = _ranked([x for x in legs if x["match"] not in used])
-        if len(free) >= LADDER[BIG]:
-            big = free[:LADDER[BIG]]
-    taken = used | {x["match"] for x in big}
-    rest = _by_time([x for x in legs if x["match"] not in taken])
-    out, seq, n = [], fixed.get(("finde3", saturday), 0), LADDER["finde3"]
-    for k in range(0, len(rest) - n + 1, n):
-        seq += 1
-        out.append(_parlay("finde3", seq, None, rest[k:k + n]))
-    if big:
-        out.append(_parlay(BIG, 1, None, big))
+def _starts_late(legs: list) -> bool:
+    """¿El primer partido del parlay empieza a una hora en que se puede apostar?"""
+    return ladder_hour_ok(_by_time(legs)[0]["match_date"])
+
+
+def big_parlays(legs: list, used=None, fixed: dict | None = None) -> list:
+    """Función pura (v2.34.0): los parlays de 9 (BIG) de un fin de semana. El
+    primero, con los 9 🎯 más fuertes; el segundo, con los 8 más fuertes y el
+    décimo (con menos de 10 no hay). used: los partidos que ya van en un parlay
+    fijo; fixed: {número: partidos} de los de 9 que ya quedaron fijos. Con uno
+    fijo, el otro se arma con sus 8 que no empiezan y el más fuerte de los
+    libres (si ya empezaron 2 o más, no). Uno que empieza antes de las
+    LADDER_FROM_HOUR no puede ser el primero."""
+    n, used, fixed = LADDER[BIG], set(used or ()), fixed or {}
+    free = _ranked([x for x in legs if x["match"] not in used])
+    if len(fixed) >= 2:
+        return []
+    if fixed:
+        (done, matches), = fixed.items()
+        base = _ranked([x for x in legs if x["match"] in matches])
+        nine = next((base + [x] for x in free if _starts_late(base + [x])), None) if len(base) == n - 1 else None
+        return [_parlay(BIG, 1 if int(done) != 1 else 2, None, nine)] if nine else []
+    while len(free) >= n:
+        top = free[:n]
+        if not _starts_late(top):
+            free.remove(_by_time(top)[0])
+            continue
+        second = next((top[:n - 1] + [x] for x in free[n:] if _starts_late(top[:n - 1] + [x])), None)
+        return [_parlay(BIG, i + 1, None, nine) for i, nine in enumerate((top, second)) if nine]
+    return []
+
+
+def flow_parlays(legs: list, fixed_seq: dict | None = None) -> list:
+    """Función pura (v2.34.0): el corrido. Los 🎯 en orden de hora, de cualquier
+    día: con el primero que queda van los que empiezan en las FLOW_HOURS
+    siguientes. De 3 a FLOW_MAX, todos juntos; con más, los FLOW_LEGS primeros y
+    se sigue con el siguiente. Si no hay otros 2 (o empieza antes de las
+    LADDER_FROM_HOUR), ese queda fuera y manda el siguiente. fixed_seq: {día:
+    cuántos corridos de ese día ya quedaron fijos} (para numerarlos)."""
+    rest, out, seq = _by_time(legs), [], dict(fixed_seq or {})
+    while rest:
+        first = PP._utc(rest[0]["match_date"])
+        near = [x for x in rest if PP._utc(x["match_date"]) - first <= pd.Timedelta(hours=FLOW_HOURS)]
+        if len(near) < FLOW_LEGS or not ladder_hour_ok(first):
+            rest = rest[1:]
+            continue
+        take = near if len(near) <= FLOW_MAX else near[:FLOW_LEGS]
+        day = mx_day(first).date()
+        seq[day] = seq.get(day, 0) + 1
+        out.append(_parlay(FLOW, seq[day], day, take))
+        rest = rest[len(take):]
     return out
 
 
 def shared_legs(rows: list, since: str = SHARED_SINCE) -> list:
     """Función pura (v2.21.0): los partidos que salen en más de un parlay con
-    bono desde `since` (día de México), que la regla ya no permite. rows: las
-    piernas guardadas (day, slot, kind, seq, match, match_date)."""
+    bono desde `since` (día de México), que la regla ya no permite. Los dos de
+    9 del mismo fin de semana sí comparten (v2.34.0). rows: las piernas
+    guardadas (day, slot, kind, seq, match, match_date)."""
+    def pair(ps):
+        return len(ps) == 2 and all(k == BIG for k, _, _ in ps) and len({q for _, q, _ in ps}) == 2 \
+            and len({weekend_of(t) for _, _, t in ps}) == 1
     seen = {}
     for r in rows:
         if r.get("day") is None or str(pd.Timestamp(r["day"]).date()) < since:
@@ -412,60 +489,60 @@ def shared_legs(rows: list, since: str = SHARED_SINCE) -> list:
         key = (str(r["match"]).lower(), str(PP._utc(r["match_date"]).date()) if r.get("match_date") is not None else "")
         seen.setdefault(key, set()).add((r.get("kind"), int(r.get("seq") or 1), str(r.get("slot"))))
     return sorted(f"{m} en {len(ps)} parlays ({', '.join(sorted(k for k, _, _ in ps))})"
-                  for (m, _), ps in seen.items() if len(ps) > 1)
+                  for (m, _), ps in seen.items() if len(ps) > 1 and not pair(ps))
 
 
-def group_parlays(found: list, exclude: dict | None = None, fixed_seq: dict | None = None,
-                  fixed_ladder: dict | None = None) -> list:
-    """Función pura: los parlays de las piernas encontradas.
-    Entre semana (de lunes a viernes, día de México), con las piernas de las
-    ligas con pago anticipado (LEAGUES):
-    - del día ('dia'): por día de México, los más fuertes, de DAY_MIN_LEGS a
-      MAX_LEGS; si sobran DAY_MIN_LEGS o más, otro;
-    - del horario ('horario'): SLOT_MIN_LEGS o más que empiezan juntos
-      (blocks_of), hasta MAX_LEGS, con los partidos que no van en un parlay
-      del día (v2.21.0: cada partido en uno solo).
-    Sábado y domingo, la escalera (ladder_parlays) con todas las piernas que
-    empiezan desde las LADDER_FROM_HOUR.
-    exclude: {tipo: partidos ya en un parlay fijo de ese tipo}; fixed_seq:
-    {día: cuántos parlays del día ya quedaron fijos} (para numerarlos);
-    fixed_ladder: {(tipo, sábado): cuántos de la escalera ya quedaron fijos}.
-    Cada parlay: {kind, seq, slot (hora UTC de su primer partido), legs con rank}."""
-    exclude, fixed_seq = exclude or {}, fixed_seq or {}
-    out, by_day, by_weekend = [], {}, {}
-    for x in found:
-        if is_weekend(x["match_date"]):
-            if ladder_hour_ok(x["match_date"]):
-                by_weekend.setdefault(weekend_of(x["match_date"]), []).append(x)
-        elif x.get("league") in LEAGUES:
-            by_day.setdefault(mx_day(x["match_date"]).date(), []).append(x)
-    used = exclude.get("dia", set()) | exclude.get("horario", set())
-    for day in sorted(by_day):
-        legs = by_day[day]
-        rest = _ranked([x for x in legs if x["match"] not in used])
-        taken, seq = set(used), fixed_seq.get(day, 0)
-        while len(rest) >= DAY_MIN_LEGS:
-            seq += 1
-            taken |= {x["match"] for x in rest[:MAX_LEGS]}
-            out.append(_parlay("dia", seq, day, rest[:MAX_LEGS]))
-            rest = rest[MAX_LEGS:]
-        for block in blocks_of([x for x in legs if x["match"] not in taken]):
-            use = _ranked(block)[:MAX_LEGS]
-            if len(use) >= SLOT_MIN_LEGS:
-                out.append(_parlay("horario", 1, day, use))
-    for saturday in sorted(by_weekend):
-        out += ladder_parlays(by_weekend[saturday], saturday, exclude, fixed_ladder)
+def left_out(stars: list, legs: list) -> list:
+    """Función pura (v2.34.0, chequeo 29): los 🎯 que ya empezaron, no fueron en
+    ningún parlay con bono y sí se podían juntar: 3 o más en FLOW_KNOWN_HOURS,
+    el primero desde las LADDER_FROM_HOUR. Uno que se volvió 🎯 (changed_at)
+    después de la última revisión del primero no cuenta: su parlay ya se había
+    cerrado. Pasa seguido: el momio de la última hora cruza un corte.
+    stars: match, match_date, changed_at; legs: las piernas guardadas (match,
+    match_date)."""
+    key = (lambda r: (str(r["match"]).lower(), mx_day(r["match_date"])))
+    inside = {key(x) for x in legs}
+    alone = sorted((r for r in stars if key(r) not in inside), key=lambda r: PP._utc(r["match_date"]))
+    out, i = [], 0
+    while i < len(alone):
+        t = PP._utc(alone[i]["match_date"])
+        near = [r for r in alone[i:] if PP._utc(r["match_date"]) - t <= pd.Timedelta(hours=FLOW_KNOWN_HOURS)
+                and (r is alone[i] or r.get("changed_at") is None or pd.isna(r["changed_at"])
+                     or PP._utc(r["changed_at"]) < t - pd.Timedelta(minutes=FLOW_LAST_RUN))]
+        if len(near) < FLOW_LEGS or not ladder_hour_ok(t):
+            i += 1
+            continue
+        out.append(f"{t - MX_OFFSET:%d-%m}: " + ", ".join(str(r["match"]) for r in near))
+        i = max(alone.index(r) for r in near) + 1
     return out
 
 
+def group_parlays(found: list, used=None, fixed_seq: dict | None = None, fixed_big: dict | None = None) -> list:
+    """Función pura: los parlays de las piernas encontradas (v2.34.0): por cada
+    fin de semana (día de México) los de 9 (big_parlays), y con todos los demás
+    🎯, de cualquier día y de todas las ligas, el corrido (flow_parlays).
+    used: los partidos que ya van en un parlay fijo, que no entran a otro (solo
+    la pareja de 9 comparte); fixed_seq: {día: cuántos corridos ya quedaron
+    fijos}; fixed_big: {sábado: {número: partidos}} de los de 9 ya fijos.
+    Cada parlay: {kind, seq, slot (hora UTC de su primer partido), legs con rank}."""
+    used, weekends, out = set(used or ()), {}, []
+    for x in found:
+        if is_weekend(x["match_date"]):
+            weekends.setdefault(weekend_of(x["match_date"]), []).append(x)
+    for saturday in sorted(weekends):
+        out += big_parlays(weekends[saturday], used, (fixed_big or {}).get(saturday))
+    taken = used | {x["match"] for p in out for x in p["legs"]}
+    return flow_parlays([x for x in found if x["match"] not in taken], fixed_seq) + out
+
+
 def build_parlays(mvs: pd.DataFrame, upcoming: pd.DataFrame, ratio=None, normalize=None, bias=None,
-                  lineups_for=None, exclude: dict | None = None, fixed_seq: dict | None = None,
-                  fixed_ladder: dict | None = None, twins: bool = False) -> list:
+                  lineups_for=None, used=None, fixed_seq: dict | None = None,
+                  fixed_big: dict | None = None, twins: bool = False) -> list:
     """Función pura: los parlays con bono (group_parlays) de los partidos de
     model_vs_sharp que todavía no empiezan (la fila más reciente de cada uno)
-    con sus momios de ahora (upcoming). Las piernas salen de LADDER_LEAGUES;
-    group_parlays deja entre semana solo las de pago anticipado. twins: también
-    el gemelo de otros mercados de cada uno (twin_parlays, rule RULE_OTHER)."""
+    con sus momios de ahora (upcoming). Las piernas salen de LADDER_LEAGUES
+    cualquier día (v2.34.0). twins: también el gemelo de otros mercados de cada
+    uno (twin_parlays, rule RULE_OTHER)."""
     from src.models.side_bias import is_skipped
     up = {PP.match_key(r.home_team_norm, r.away_team_norm, normalize): r for r in upcoming.itertuples(index=False)}
     latest = {}
@@ -506,7 +583,7 @@ def build_parlays(mvs: pd.DataFrame, upcoming: pd.DataFrame, ratio=None, normali
                 "market_prob": round(float(other["market_prob"]), 3),
                 "safety": round(float(other["market_prob"]), 3),
                 "playdoit_odds": round(float(other["playdoit_odds"]), 4), "pa": False}
-    built = group_parlays(found, exclude, fixed_seq, fixed_ladder)
+    built = group_parlays(found, used, fixed_seq, fixed_big)
     return built + twin_parlays(built, others) if twins else built
 
 
@@ -526,7 +603,7 @@ def snapshot_parlays(hours: int = PP.SNAPSHOT_HOURS, engine=None) -> int:
     """Rehace los parlays con bono de las próximas `hours` horas con los momios
     y las alineaciones de ahora. Un parlay cuyo primer partido ya empezó (o
     empieza en LOCK_MINUTES) no se toca: quedó fijo, y sus partidos no entran
-    a otro del mismo tipo. Lo mismo si ESPN da por empezado alguno de sus
+    a otro (solo la pareja de 9 comparte). Lo mismo si ESPN da por empezado alguno de sus
     partidos antes de la hora del sistema (v2.8.0, PP.started_early).
     Devuelve cuántas piernas guardó."""
     if engine is None:
@@ -555,21 +632,21 @@ def snapshot_parlays(hours: int = PP.SNAPSHOT_HOURS, engine=None) -> int:
                                                                    or PP._utc(r["slot"]) in started)]
         locked = {PP._utc(r["slot"]) for r in fixed}
         mine = [r for r in fixed if r.get("rule") == RULE]
-        exclude = {k: {r["match"] for r in mine if r.get("kind") == k} for k in KIND_ORDER}
-        fixed_seq, fixed_ladder = {}, {}
+        used = {str(r["match"]).lower() for r in mine}
+        fixed_seq, fixed_big = {}, {}
         for r in mine:
-            if r.get("kind") == "dia":
+            n = int(r.get("seq") or 1)
+            if r.get("kind") == FLOW:
                 d = pd.Timestamp(r["day"]).date()
-                fixed_seq[d] = max(fixed_seq.get(d, 0), int(r.get("seq") or 1))
-            elif r.get("kind") in LADDER:
-                k = (r["kind"], weekend_of(r["slot"]))
-                fixed_ladder[k] = max(fixed_ladder.get(k, 0), int(r.get("seq") or 1))
+                fixed_seq[d] = max(fixed_seq.get(d, 0), n)
+            elif r.get("kind") == BIG:
+                fixed_big.setdefault(weekend_of(r["slot"]), {}).setdefault(n, set()).add(str(r["match"]).lower())
         if not mvs.empty:
             up = pd.read_sql(text(PP._UPCOMING_SQL), engine, params={"h": hours})
             gone = {str(m).lower() for m in mvs["match"] if PP._row_key({"match": m}, normalize_team) in early}
             mvs = mvs[~mvs["match"].astype(str).str.lower().isin(gone)]
             built = build_parlays(mvs, up, PP._ratio(engine), normalize_team, PP.load_bias(engine),
-                                  PP._lineups_for(engine, normalize_team), exclude, fixed_seq, fixed_ladder,
+                                  PP._lineups_for(engine, normalize_team), used, fixed_seq, fixed_big,
                                   twins=True)
         built = [p for p in built if p["slot"] > lock and p["slot"] not in locked]
         rows = [leg for p in built for leg in p["legs"]]
@@ -591,10 +668,9 @@ def snapshot_parlays(hours: int = PP.SNAPSHOT_HOURS, engine=None) -> int:
         return 0
     bono = [p for p in built if p.get("rule", RULE) == RULE]
     twins = len(built) - len(bono)
-    days = sum(1 for p in bono if p["kind"] == "dia")
-    ladder = sum(1 for p in bono if p["kind"] in LADDER)
-    print(f"🧩 Parlays con bono: {days} del día, {len(bono) - days - ladder} de un horario y {ladder} del "
-          f"fin de semana ({sum(len(p['legs']) for p in bono)} piernas, cada partido en uno solo)"
+    big = sum(1 for p in bono if p["kind"] == BIG)
+    print(f"🧩 Parlays con bono: {len(bono) - big} de 3 a {FLOW_MAX} y {big} de {LADDER[BIG]} del fin de semana "
+          f"({len({leg['match'] for p in bono for leg in p['legs']})} 🎯, cada uno en su parlay)"
           + (f" · {twins} gemelo(s) de otros mercados, solo para medir" if twins else "")
           + (f" · {len(locked)} horario(s) ya fijos, sin tocar" if locked else ""))
     return len(rows)

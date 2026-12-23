@@ -27,6 +27,9 @@ antes de su primer partido (src/models/final_alerts.py, que usa este texto).
 v2.15.0 (16-nov-26): la escalera del fin de semana (de 3, de 6 y de 9) se
 avisa como el del día: listo cuando vieron la alineación los de su primer
 horario.
+
+v2.34.0 (23-dic-26): el corrido (de 3 a 5, de cualquier día) y los dos de 9 se
+avisan igual. Un parlay de varios días dice el día de cada partido.
 """
 
 import html
@@ -111,7 +114,9 @@ def alert_text(legs: list, tz, changed: bool = False, late: bool = False) -> str
     slot = min(_ts(x["match_date"]) for x in legs).astimezone(tz)
     fixed = slot - timedelta(minutes=PL.LOCK_MINUTES)
     kind, seq = legs[0].get("kind") or "horario", int(legs[0].get("seq") or 1)
-    name = PL.parlay_name(kind, seq, slot)
+    last = max(_ts(x["match_date"]) for x in legs).astimezone(tz)
+    name = PL.parlay_name(kind, seq, slot, len(legs), last)
+    several = last.date() != slot.date()          # de varios días: cada partido dice el suyo
     title = f"🔄 <b>Cambió el {name[0].lower() + name[1:]}</b>" if changed else f"🧩 <b>{name}</b> · {len(legs)} partidos"
     parts = [title + f"\n<i>{DIAS[slot.weekday()]} {slot.day} {MESES[slot.month - 1]} · "
                      f"apuéstalo antes de las {fixed:%H:%M} (hora de México)</i>"]
@@ -121,7 +126,8 @@ def alert_text(legs: list, tz, changed: bool = False, late: bool = False) -> str
         note = str(x.get("lineup") or "")
         extra = note.split(":", 1)[1].strip() if note.startswith(PL.LINEUP_OK) and ":" in note else ""
         seen = "📋" if note.startswith(PL.LINEUP_OK) else "⏳"
-        rows.append(f"{seen} <b>{ko:%H:%M}</b> {html.escape(str(x.get('display') or x['match']))}\n"
+        when = f"{DIAS[ko.weekday()][:3].lower()} {ko.day} {ko:%H:%M}" if several else f"{ko:%H:%M}"
+        rows.append(f"{seen} <b>{when}</b> {html.escape(str(x.get('display') or x['match']))}\n"
                     f"   {html.escape(str(x.get('label') or x['market']))} · {_us(_num(x['playdoit_odds']))}"
                     + (" · ⚡" if x.get("pa") else "")
                     + (f"\n   <i>{html.escape(extra)}</i>" if extra else ""))
@@ -137,9 +143,11 @@ def alert_text(legs: list, tz, changed: bool = False, late: bool = False) -> str
              "⚡ = pago anticipado: si el favorito va 2 goles arriba, PlayDoit la paga como ganada",
              "El momio de PlayDoit es estimado; el bono se suma a la ganancia (3 partidos +5%, 4 +7.5%, 5 +10%, "
              "6 +15%, 9 +35%)"]
-    if kind in PL.LADDER:
-        notes.append("Es del fin de semana: los de 3 y el de 9 se apuestan aparte, cada uno con lo mismo, "
-                     "y cada partido va en uno solo")
+    if kind == PL.BIG:
+        notes.append("Con 10 recomendados o más en el fin de semana salen dos de 9: comparten 8 partidos y cambia "
+                     "uno. Cada parlay se apuesta aparte, con lo mismo")
+    elif several:
+        notes.append("Junta partidos de varios días: se apuesta completo antes del primero")
     if late:
         notes.insert(0, "Faltan alineaciones del primer horario y ya casi se fija: revísalas antes de apostar")
     parts.append("<i>" + "\n".join(notes) + "</i>")

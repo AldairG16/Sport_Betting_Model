@@ -1103,13 +1103,13 @@ def api_board_parlay():
     return jsonify({"ok": True, **board, "rule": rule, "other_min_prob": _pl.OTHER_MIN_PROB,
                     "rules": {"strong": _pl.STRONG_FAV, "price_band": _pl.PRICE_BAND,
                               "min_odds_us": _odds_us(_pl.MIN_LEG_ODDS),
-                              "day_min": _pl.DAY_MIN_LEGS, "slot_min": _pl.SLOT_MIN_LEGS, "max_legs": _pl.MAX_LEGS,
+                              # el corrido y los dos de 9 (v2.34.0, 23-dic-26)
+                              "flow_min": _pl.FLOW_LEGS, "flow_max": _pl.FLOW_MAX,
+                              "flow_days": _pl.FLOW_HOURS // 24,
                               "bonus": {str(k): v for k, v in _pl.BONUS.items()},
                               "block_minutes": _pl.BLOCK_MINUTES,
                               "leagues": [league_name(x) for x in _pl.LEAGUES],
-                              # la escalera del fin de semana (v2.15.0)
-                              "ladder": sorted(_pl.LADDER.values()), "ladder_from_hour": _pl.LADDER_FROM_HOUR,
-                              "big": _pl.LADDER[_pl.BIG],       # v2.21.0: el de 9; los demás, de 3
+                              "ladder_from_hour": _pl.LADDER_FROM_HOUR, "big": _pl.LADDER[_pl.BIG],
                               "wide_fav": _pp.WIDE_FAV,
                               "wide_leagues": [league_name(x) for x in _pl.LADDER_LEAGUES
                                                if x not in _pl.LEAGUES]}})
@@ -1779,7 +1779,7 @@ PAGE = """<!DOCTYPE html>
       <div class="tbl"><table><thead><tr><th colspan="4" id="rworsth">❌ Fallos en los que el programa estaba más seguro</th></tr></thead><tbody id="rworst"></tbody></table></div>
     </div>
   </div>
-  <div class="small muted" id="rparlaynote" style="display:none;margin:12px 0">Los parlays por tipo (de 3, de 6, de 9, del día, de un horario), su historial y los de otros mercados están en la pestaña Parlay.</div>
+  <div class="small muted" id="rparlaynote" style="display:none;margin:12px 0">Los parlays por tipo (de 3 a 5, de 9 y los de antes), su historial y los de otros mercados están en la pestaña Parlay.</div>
 
   <details class="sec" id="rmore"><summary>Más gráficas: lo acumulado desde septiembre, cuántas veces ganó el favorito cada semana y lo que propone el modelo</summary>
     <div class="grid2">
