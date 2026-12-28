@@ -874,6 +874,15 @@ def budget_problems(st: dict, measured_24h: int) -> list:
     return out
 
 
+def dashboard_reads(mb: float) -> list:
+    """Chequeo 30 (28-dic-26): lo que leyó el dashboard en las últimas 24 h, en MB."""
+    from src.utils.db_budget import DASH_ALERT_MB_DAY
+    if mb <= DASH_ALERT_MB_DAY:
+        return []
+    return [f"Dashboard: leyó {mb:.0f} MB de la base en 24 h (usándolo son unos 25). Una página abierta está "
+            "volviendo a bajar lo mismo: así se gastó el mes del 23 al 26-dic-26"]
+
+
 def _recent_measured_runs(engine) -> int:
     with engine.connect() as conn:
         return int(conn.execute(text("SELECT COUNT(*) FROM pipeline_runs WHERE ran_at >= NOW() - INTERVAL '24 hours' "
@@ -1490,6 +1499,22 @@ def run_output_checks(engine=None, normalize=None, days: int = 3) -> list:
     except Exception as e:
         if "does not exist" not in str(e):
             problems.append(f"🎯 fuera de los parlays: no se pudo revisar ({type(e).__name__})")
+
+    # 30) el dashboard no vuelve a gastar la base (v2.34.1, 28-dic-26): del 23 al 26-dic leyó hasta 500 MB en un día
+    #     con la página abierta y nadie avisó hasta que el mes iba al 94%
+    try:
+        df = q("""SELECT COALESCE(SUM(bytes_read), 0) / 1e6 AS mb FROM pipeline_runs
+                  WHERE mode = 'dashboard' AND ran_at >= NOW() - INTERVAL '24 hours'""")
+        if "mb" not in df.columns:                          # pruebas con engine falso
+            raise LookupError("pipeline_runs does not exist")
+        mb = float(df["mb"].iloc[0])
+        bad = dashboard_reads(mb)
+        problems += bad
+        if not bad:
+            seen.append(f"dashboard {mb:.0f} MB en 24 h")
+    except Exception as e:
+        if "bytes_read" not in str(e) and "does not exist" not in str(e):
+            problems.append(f"Lecturas del dashboard: no se pudo revisar ({type(e).__name__})")
 
     for p in problems:
         log.error(f"❌ Chequeo de salidas — {p}")

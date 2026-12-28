@@ -47,6 +47,10 @@ ALERT_PCTS = (50, 75)
 AHORRO_PCT = 75
 ESENCIAL_PCT = 90
 LEVELS = ("normal", "ahorro", "esencial")
+# El dashboard (28-dic-26): lo que lee solo en un día antes de repetir lo último que leyó, y desde cuánto avisa el
+# chequeo 30. Usándolo son unos 25 MB; del 23 al 26-dic, abierto en "Resultados", llegó a 500
+DASH_AUTO_MB_DAY = 60
+DASH_ALERT_MB_DAY = 100
 KICKOFF_SOON_H = 2
 # El plan de pago (Launch; consola de Neon → Billing, 11-nov-26). El tope es el
 # de la alerta que el dueño puso en Neon ("agregué la alerta de 15 dólares como

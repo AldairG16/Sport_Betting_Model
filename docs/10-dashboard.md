@@ -45,8 +45,10 @@ dashboard hazme diferentes resultados de cómo iríamos si le hubiéramos metido
   dejaba fuera 3 de la Liga MX de la noche del 21 (México) y decía +28 donde el encabezado decía +121.
 - Lo cubre `tests/test_dashboard_v220.py`.
 
-**Cómo se actualiza:** cada 5 minutos, solo con la página a la vista (cada 15 en modo ahorro de la base), y con
-el botón "🔄 Actualizar". La página se recarga sola cuando cambia la versión.
+**Cómo se actualiza:** cada 5 minutos, solo con la página a la vista y en uso (cada 15 en modo ahorro de la base), y
+con el botón "🔄 Actualizar". Tras 30 min sin tocarla dice "En pausa" y, al mover el mouse o tocarla, se actualiza
+enseguida (v2.34.1, 28-dic-26). Pasados 60 MB leídos en el día, sola muestra lo último que leyó, con su hora, y el
+botón trae lo nuevo ([06](06-base-de-datos.md)). La página se recarga sola cuando cambia la versión.
 
 **Cómo corre en la PC:**
 
@@ -89,8 +91,8 @@ El `.exe` lleva dentro el JS, Chart.js y `VERSION`. Una copia de `ui_es5.js` jun
 monitoreando los resultados cuando cambia algo". Vuelve a leer el encabezado, Próximos y la
 pestaña abierta (las otras, al abrirlas) y dice "Actualizado HH:MM · hay cambios / sin cambios"
 (compara cada respuesta con la anterior; en verde si cambió algo). Pide `/api/board/past` y
-`/api/board/charts` con `?fresh=1`, que se salta la caché de 5 min del servidor; sin eso el botón
-devolvía lo mismo. Solo, cada 5 min, hace lo mismo menos Equipos y Gráficas. Los marcadores
+`/api/board/charts` con `?fresh=1`, que no espera los 5 min de la caché del servidor; sin eso el botón
+devolvía lo mismo. Desde v2.34.1 solo el botón manda `fresh=1`, a todas las rutas. Solo, cada 5 min, hace lo mismo menos Equipos y Gráficas. Los marcadores
 en vivo salen de `live_scores`, que llena el closing cada 30 min: el botón no puede verlos más
 frescos que eso.
 

@@ -145,7 +145,7 @@ def test_the_days_endpoint_and_tab(dash):
                   'id="ditems"', 'id="dranges"', 'id="cdays"', 'id="cweeks"', 'id="dlist"', 'id="xsbody"'):
         assert el_id in html
     js = (Path(dash.__file__).parent / "ui_es5.js").read_text(encoding="utf-8")
-    assert "dias: 'resultados'" in js and "loadDays(true)" in js and "'/api/board/days'" in js
+    assert "dias: 'resultados'" in js and "loadDays(manual)" in js and "'/api/board/days'" in js
     assert "'Ayer'" in js and 'type="date"' in js                # ayer y cualquier día
     assert "=>" not in js                                        # el JS sigue siendo ES5
 

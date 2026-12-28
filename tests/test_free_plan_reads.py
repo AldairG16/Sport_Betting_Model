@@ -309,14 +309,18 @@ def test_past_matches_are_read_again_only_when_the_database_changed(monkeypatch)
     assert len(loads) == 1
     prints.append("h2"); clock[0] += 360; get()                          # entró un resultado
     assert len(loads) == 2
-    clock[0] += A.PAST_MAX_S + 1; get()                                  # media hora: se relee igual
+    clock[0] += A.PAST_MAX_S + 1; get()                                  # 3 horas: se relee igual
     assert len(loads) == 3
-    get("/api/board/past?fresh=1")                                       # el botón
+    clock[0] += 60; get("/api/board/past?fresh=1")                       # el botón: pregunta, y nada cambió
+    assert len(loads) == 3
+    prints.append("h3"); clock[0] += 60; get("/api/board/past?fresh=1")  # el botón no espera los 5 min
     assert len(loads) == 4
     prints.append(None); clock[0] += 360; get()                          # sin huella: la copia de 5 min
     assert len(loads) == 5
     clock[0] += 60; get()
     assert len(loads) == 5
+    clock[0] += 60; get("/api/board/past?fresh=1")                       # el botón sin huella: lee
+    assert len(loads) == 6
     monkeypatch.setitem(A._PAST_CACHE, "rows", None)
 
 

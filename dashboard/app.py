@@ -17,6 +17,8 @@ Uso:
 """
 
 import sys
+import threading
+import time
 from pathlib import Path
 
 import pandas as pd
@@ -187,6 +189,67 @@ def _q(sql: str, params: dict | None = None, optional: bool = False) -> pd.DataF
     return pd.DataFrame()
 
 
+# ── El tope de lo que se lee solo (v2.34.1, 28-dic-26) ──
+# Del 23 al 26-dic la página se quedó abierta en "Resultados": cada actualización automática volvía a bajar todo
+# tres veces (19 MB por hora, día y noche; lo normal eran 24 MB al día) y la base entró en modo esencial. Eso ya
+# no pasa (_past_rows y la pausa de ui_es5.js), pero otra falla igual tampoco puede gastar el mes: pasado
+# db_budget.DASH_AUTO_MB_DAY en el día (UTC, como cuenta Neon), lo que la página pide sola se contesta con lo
+# último que se leyó. El botón "Actualizar" (?fresh=1) siempre lee.
+_AUTO_LOCK = threading.Lock()
+_AUTO = {"day": None, "bytes": 0, "seen": 0, "last": {}}
+_AUTO_PATHS = ("/api/board/", "/api/predictions", "/api/lineups")
+_AUTO_ARGS = ("rule",)              # con otros parámetros (un equipo, un partido) la pide el dueño al abrirla
+
+
+def _auto_key() -> str | None:
+    """La ruta que la página vuelve a pedir sola; None si no es de esas."""
+    if request.method != "GET" or not request.path.startswith(_AUTO_PATHS):
+        return None
+    args = {k: v for k, v in request.args.items() if k != "fresh"}
+    if any(k not in _AUTO_ARGS for k in args) or request.path.rsplit("/", 1)[-1].isdigit():
+        return None
+    return request.path + "?" + "&".join(f"{k}={v}" for k, v in sorted(args.items()))
+
+
+def _read_today(total: int | None = None, flushed: bool = False) -> int:
+    """Los bytes leídos hoy por este proceso. total: lo que lleva el medidor; flushed: se acaba de poner en cero."""
+    day = time.strftime("%Y-%m-%d", time.gmtime())
+    with _AUTO_LOCK:
+        if _AUTO["day"] != day:
+            _AUTO.update(day=day, bytes=0)
+        if total is not None:
+            _AUTO["bytes"] += max(0, total - _AUTO["seen"])
+            _AUTO["seen"] = 0 if flushed else total
+        return _AUTO["bytes"]
+
+
+@app.before_request
+def _automatic_reads_have_a_ceiling():
+    key = _auto_key()
+    if key is None or request.args.get("fresh") == "1":
+        return None
+    from src.utils.db_budget import DASH_AUTO_MB_DAY
+    saved = _AUTO["last"].get(key)
+    if saved is None or _read_today() < DASH_AUTO_MB_DAY * 1e6:
+        return None
+    g.saved = True
+    resp = app.response_class(saved[1], mimetype="application/json")
+    resp.headers["X-Datos-De"] = str(int(saved[0]))
+    return resp
+
+
+@app.after_request
+def _keep_the_last_answer(resp):
+    """Va antes que _partial_is_an_error en el archivo para correr después: una respuesta a medias no se guarda."""
+    key = _auto_key()
+    if key and not g.get("saved") and not g.get("partial") and resp.status_code == 200 and resp.is_json:
+        body = resp.get_data()
+        # un "sin datos" es corto: solo esos se abren para ver si traen ok = false
+        if len(body) > 5000 or (resp.get_json(silent=True) or {}).get("ok"):
+            _AUTO["last"][key] = (time.time(), body)
+    return resp
+
+
 @app.after_request
 def _partial_is_an_error(resp):
     """Una respuesta armada con una consulta que falló no se muestra como si
@@ -207,17 +270,18 @@ def _flush_db_meter(resp):
     """Cada 30 min, lo que leyó el dashboard va a pipeline_runs (mode
     "dashboard") para el presupuesto del plan gratis (db_budget). Solo después
     de una consulta real: la base ya está despierta, no se despierta para esto."""
-    import time
     now = time.time()
     if _METER_FLUSH["last"] is None:
         _METER_FLUSH["last"] = now
     t = _meter.totals()
+    _read_today(t["bytes"])
     if now - _METER_FLUSH["last"] < METER_FLUSH_S or not t["queries"] or g.get("db_down"):
         return resp
     try:
         from src.utils.pipeline_runs import record_run
         record_run(engine, "dashboard", 0, now - _METER_FLUSH["last"], t["rows"], t["cells"], t["bytes"], t["awake_s"])
         _meter.reset()
+        _read_today(t["bytes"], flushed=True)
         _METER_FLUSH["last"] = now
     except Exception as e:
         app.logger.warning(f"consumo de la base: no se pudo guardar ({type(e).__name__})")
@@ -855,9 +919,11 @@ def _since() -> str:
     return SINCE
 
 
-_PAST_CACHE = {"at": 0.0, "rows": None, "print": None}
+_PAST_CACHE = {"at": 0.0, "rows": None, "print": None, "checked": 0.0}
+_PAST_LOCK = threading.Lock()
 PAST_TTL_S = 300          # ~5 s de consultas; "Anteriores" y "Gráficas" las comparten
-PAST_MAX_S = 1800         # con la huella igual, la copia vale hasta 30 min
+PAST_SHARE_S = 10         # "Resultados" pide tres cosas a la vez: la misma lectura sirve para las tres
+PAST_MAX_S = 3 * 3600     # con la huella igual, la copia vale hasta 3 h (30 min hasta v2.34.0)
 
 # La huella de todo lo que lee _load_past_rows (1-dic-26, plan gratis de Neon): la
 # copia de 5 min vencía justo cuando el dashboard se recarga solo (cada 5 min), y
@@ -895,24 +961,26 @@ def _past_print() -> str | None:
 def _past_rows() -> list:
     """Partidos jugados desde SINCE en las ligas que analiza el programa,
     con lo que dijo el programa, su pick y las apuestas reales (caché: igual
-    mientras la base no cambie, hasta 30 min; sin huella, 5 min).
-    `?fresh=1` (el botón "Actualizar", v2.5.3) se la salta: si no, el botón
-    podía devolver lo mismo hasta 5 min."""
-    import time
+    mientras la base no cambie, hasta PAST_MAX_S; sin huella, 5 min).
+    `?fresh=1` (el botón "Actualizar", v2.5.3) no espera los 5 min: pregunta la
+    huella en ese momento y relee solo si algo cambió. Hasta v2.34.0 releía
+    siempre, y la página mandaba fresh=1 también al actualizarse sola: con
+    "Resultados" abierta, tres lecturas completas (4.8 MB) cada vez. El candado:
+    las tres llegan a la vez y las tres encontraban la copia vencida."""
     fresh = request.args.get("fresh") == "1"
-    age = time.time() - _PAST_CACHE["at"]
-    if not fresh and _PAST_CACHE["rows"] is not None and age < PAST_TTL_S:
-        return _PAST_CACHE["rows"]
-    fp = _past_print() if not fresh else None
-    if (not fresh and _PAST_CACHE["rows"] is not None and fp is not None
-            and fp == _PAST_CACHE["print"] and age < PAST_MAX_S):
-        return _PAST_CACHE["rows"]
-    if fp is None:
+    with _PAST_LOCK:
+        now, have = time.time(), _PAST_CACHE["rows"] is not None
+        age, asked = now - _PAST_CACHE["at"], now - _PAST_CACHE["checked"]
+        if have and (asked < PAST_SHARE_S or (not fresh and age < PAST_TTL_S)):
+            return _PAST_CACHE["rows"]
         fp = _past_print()                   # antes de leer: lo que cambie mientras, se relee la próxima vez
-    rows = _load_past_rows()
-    if rows and not g.get("partial"):        # a medias no se guarda
-        _PAST_CACHE.update(at=time.time(), rows=rows, print=fp)
-    return rows
+        if have and fp is not None and fp == _PAST_CACHE["print"] and age < PAST_MAX_S:
+            _PAST_CACHE["checked"] = now
+            return _PAST_CACHE["rows"]
+        rows = _load_past_rows()
+        if rows and not g.get("partial"):    # a medias no se guarda
+            _PAST_CACHE.update(at=time.time(), rows=rows, print=fp, checked=time.time())
+        return rows
 
 
 def _load_past_rows() -> list:
@@ -1637,7 +1705,7 @@ PAGE = """<!DOCTYPE html>
   <span class="chip" id="chiptoday">Hoy …</span>
   <span class="chip stakes" id="stakes" title="Cuánto se apuesta a cada uno en todas las cuentas de la página (picks y parlays)">💵 Apostando
     <span class="sp" data-s="50">50</span><span class="sp" data-s="100">100</span><span class="sp" data-s="250">250</span><span class="sp" data-s="500">500</span><span class="sp" data-s="1000">1,000</span></span>
-  <button class="chip rf" id="refresh" title="Vuelve a leer todo ahora (solo se actualiza sola cada 5 min)">🔄 Actualizar</button>
+  <button class="chip rf" id="refresh" title="Vuelve a leer todo ahora (se actualiza sola cada 5 min mientras la usas; tras 30 min sin tocarla, espera)">🔄 Actualizar</button>
   <span class="small muted" id="updated"></span>
 </header>
 <div id="err"></div>

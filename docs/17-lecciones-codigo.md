@@ -244,3 +244,11 @@ quedarían fuera 2.6 de cada 100 🎯 y que desde el 7-nov habrían dejado +737.
 completos y el 🎯 **final** de cada uno. Con las corridas reales son 5 de cada 100, y con los momios de cada hora
 (`odds_history`), 14 de cada 100 y +539: uno de cada cuatro 🎯 se vuelve 🎯 en la última hora. **Regla:** antes de dar
 un número al dueño, repetir los partidos reales corrida por corrida con `odds_history`, no con el pick final.
+
+**Una copia guardada no sirve si quien pide se la salta (28-dic-26).** Desde el 1-dic "Partidos" se releía solo si algo
+cambiaba, con su prueba en verde. Pero la página mandaba `fresh=1` también al actualizarse sola: la prueba llamaba al
+servidor sin `fresh` y nadie probaba lo que la página pide de verdad. Tres semanas después gastó 1.2 GB en dos días y
+medio. **Regla:** un ahorro se prueba con las URL que manda la página (`refreshAll` corriendo en node), se mide de punta a
+punta con la base real, y lo que se repite solo lleva además un tope que no dependa de que la página se porte bien.
+**Y la causa se comprueba antes de decirla:** ese día se culpó a unas pestañas olvidadas, abiertas en "Parlay"; medir
+cada pestaña mostró que ahí se leían 0.17 MB, y que los 19 MB por hora solo salían de "Resultados".

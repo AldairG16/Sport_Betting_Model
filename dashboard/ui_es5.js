@@ -78,9 +78,11 @@ setInterval(checkServer, 60000);
 
 // Consultas en curso y la última respuesta de cada una: el botón "Actualizar"
 // sabe cuándo terminó y si algo cambió (v2.5.3)
-var _pending = 0, _lastResp = {}, _changed = 0;
+var _pending = 0, _lastResp = {}, _changed = 0, _manual = false, _oldData = 0;
 function getJSON(url, ok, fail){
   var key = url.replace(/[?&]fresh=1/, ''), sent = false;
+  // el botón "Actualizar" siempre lee, aunque se haya llegado al tope del día (v2.34.1)
+  if (_manual && key === url) url += (url.indexOf('?') < 0 ? '?' : '&') + 'fresh=1';
   try {
     var x = new XMLHttpRequest();
     x.open('GET', url, true);
@@ -92,6 +94,8 @@ function getJSON(url, ok, fail){
         var d;
         try { d = JSON.parse(x.responseText); } catch(e2) { if (fail) fail('JSON inválido'); return; }
         if (d.ok === false) { if (fail) fail(d.msg || 'sin datos'); return; }
+        var old = x.getResponseHeader ? +(x.getResponseHeader('X-Datos-De') || 0) : 0;
+        if (old && (!_oldData || old < _oldData)) _oldData = old;
         if (key in _lastResp && _lastResp[key] !== x.responseText) _changed++;
         _lastResp[key] = x.responseText;
         if (ok) ok(d);
@@ -110,11 +114,12 @@ function getJSON(url, ok, fail){
 // resultados cuando cambia algo". Vuelve a leer el encabezado, Próximos y la
 // pestaña abierta (las otras, al abrirlas) y dice a qué hora y si algo cambió.
 // Solo, cada 5 min, hace lo mismo menos Equipos y Gráficas (no cierra lo que
-// se está viendo).
+// se está viendo). Sola no manda fresh=1 (v2.34.1, 28-dic-26): hasta ese día sí, y
+// con "Resultados" abierta volvía a bajar 4.8 MB cada vez aunque nada cambiara.
 var _refreshing = false, _firstDone = false, _saving = false;
 function refreshAll(manual){
   if (_refreshing) return;
-  _refreshing = true; _changed = 0;
+  _refreshing = true; _changed = 0; _manual = !!manual; _oldData = 0;
   var b = el('refresh');
   if (b) { b.disabled = true; b.innerHTML = '⏳ Actualizando…'; }
   var cur = tabName(_storeGet('tab2', 'proximos'));
@@ -122,8 +127,8 @@ function refreshAll(manual){
   _detCache = {};
   loadHeader();
   loadUpcoming();
-  if (cur === 'partidos') loadPast(true);
-  else if (cur === 'resultados') { loadDays(true); loadResults(true); loadLeagues(true); if (manual && _chartsOpen) loadCharts(true); }
+  if (cur === 'partidos') loadPast(manual);
+  else if (cur === 'resultados') { loadDays(manual); loadResults(manual); loadLeagues(manual); if (manual && _chartsOpen) loadCharts(true); }
   else if (cur === 'parlay') loadParlay();
   else if (cur === 'logica') loadLogic(manual);
   else if (cur === 'castigados') loadPunished();
@@ -131,14 +136,15 @@ function refreshAll(manual){
 }
 function refreshDone(){
   if (!_refreshing || _pending > 0) return;
-  _refreshing = false;
-  var b = el('refresh'), n = mx(new Date().getTime()), u = el('updated');
+  _refreshing = false; _manual = false;
+  var b = el('refresh'), n = mx(_oldData ? _oldData * 1000 : new Date().getTime()), u = el('updated');
   if (!b || !u) return;                               // HTML anterior a v2.5.3
   b.disabled = false; b.innerHTML = '🔄 Actualizar';
   // la primera carga no tiene con qué comparar: solo la hora
   u.textContent = 'Actualizado ' + p2(n.getUTCHours()) + ':' + p2(n.getUTCMinutes()) +
-                  (!_firstDone ? '' : _changed ? ' · hay cambios' : ' · sin cambios') +
-                  (_saving ? ' · modo ahorro de la base: se actualiza cada 15 min' : '');
+                  (_oldData ? ' · hoy ya se leyó mucho de la base: toca Actualizar para traer lo nuevo'
+                    : (!_firstDone ? '' : _changed ? ' · hay cambios' : ' · sin cambios') +
+                      (_saving ? ' · modo ahorro de la base: se actualiza cada 15 min' : ''));
   u.className = 'small ' + (_firstDone && _changed ? 'chg' : 'muted');
   _firstDone = true;
 }
@@ -1974,10 +1980,37 @@ refreshDone();
 // 5 min sin consultas, y una pestaña abierta todo el día en segundo plano la tenía
 // despierta las 24 h. Ese día se pasó la cuota del plan gratis
 var AUTO_MS = 5 * 60000, _lastAuto = new Date().getTime();
+// y solo mientras se usa (v2.34.1, 28-dic-26): del 23 al 26-dic la página se quedó abierta y a la vista,
+// y siguió leyendo toda la noche. Tras 30 min sin tocarla espera; al volver, se actualiza enseguida
+var IDLE_MS = 30 * 60000, _lastUse = new Date().getTime(), _mouseAt = '';
+function isIdle(){ return new Date().getTime() - _lastUse >= IDLE_MS; }
 function autoRefresh(){
   if (document.hidden || new Date().getTime() - _lastAuto < AUTO_MS - 1000) return;
+  if (isIdle()) { showPaused(); return; }
   _lastAuto = new Date().getTime();
   refreshAll(false);
 }
+function showPaused(){
+  var u = el('updated'), n = mx(_lastAuto);
+  if (!u || _refreshing) return;
+  u.textContent = 'En pausa · datos de las ' + p2(n.getUTCHours()) + ':' + p2(n.getUTCMinutes()) + ' · se actualiza sola al volver a usarla';
+  u.className = 'small muted';
+}
+function usedNow(e){
+  if (e && e.type === 'mousemove') {            // el navegador también lo manda sin mover el mouse, cuando cambia la página
+    var at = e.screenX + ',' + e.screenY;
+    if (at === _mouseAt) return;
+    _mouseAt = at;
+  }
+  var was = isIdle();
+  _lastUse = new Date().getTime();
+  if (was) autoRefresh();
+}
 setInterval(autoRefresh, AUTO_MS);
-if (document.addEventListener) document.addEventListener('visibilitychange', autoRefresh);
+if (document.addEventListener) {
+  // sin 'scroll': también lo manda la página sola al volver a dibujarse
+  var USES = ['mousemove', 'mousedown', 'keydown', 'wheel', 'touchstart'];
+  for (var ui = 0; ui < USES.length; ui++) document.addEventListener(USES[ui], usedNow, true);
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) usedNow(); });
+  document.addEventListener('visibilitychange', autoRefresh);
+}
