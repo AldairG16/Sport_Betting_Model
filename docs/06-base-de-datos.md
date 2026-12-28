@@ -145,11 +145,29 @@ mismo resultado que antes (comparado contra la base el 1-dic y en `tests/test_fr
 | Titulares habituales: una consulta por equipo y corrida (`lineup_alerts._MEMO`; `save_lineups` la olvida al guardar un partido terminado) | closing | 3 veces la misma (1.4 MB un sábado) | 1 |
 | Fotos de momios: la última antes del análisis de cada partido (`_SNAPS_LATEST_SQL`, `analysis_times`) | closing | 386 filas (2,322 un sábado) | 31 |
 | Elo: el guardado de hace 3 días con la huella de esos partidos, más los nuevos (`elo_rating`, `model_state` `elo_state`); si un partido viejo cambia, otro alias o otra cuenta, todo como antes | morning, evening, auditoría | 7.08 MB | 0.04 MB |
-| "Partidos" del dashboard: se relee solo si cambió la huella de lo que lee (`_PAST_PRINT_SQL`) o cada 30 min | dashboard | 1.2 MB cada 5 min | 0.0001 MB sin cambios |
+| "Partidos" del dashboard: se relee solo si cambió la huella de lo que lee (`_PAST_PRINT_SQL`) o cada 3 h (30 min hasta v2.34.0). La página sola se la saltaba hasta v2.34.1, abajo | dashboard | 1.2 MB cada 5 min | 0.0001 MB sin cambios |
 
 Con eso el día queda en ~86 MB (~3.1 GB al mes con el margen de `WIRE_FACTOR`, 61%): modo normal todo el
 mes. Si un recorte deja de servir (por ejemplo, el Elo contando todo en cada corrida), lo ve el
 presupuesto: los avisos del 50% y 75% y el chequeo 22.
+
+**El dashboard que releía lo mismo (28-dic-2026, v2.34.1).** El dueño: "arregla el dashboard para que no vuelva a
+gastar la base". Del 23-dic a mediodía al 26-dic a medianoche leyó 19 MB por hora sin parar (unos 500 MB en un día;
+lo normal eran 24). El mes pasó del 72% al 94%, la base entró en modo esencial y el weekly del 28-dic se saltó 12 pasos.
+- **Por qué:** la página, al actualizarse sola, mandaba `fresh=1`, que es para el botón y se saltaba la copia guardada.
+  "Resultados" pide tres cosas a la vez, y cada una volvía a leer todo: 4.8 MB cada vez, aunque nada hubiera cambiado.
+  Con la página en modo ahorro (cada 15 min) son justo 19 MB por hora. La base solo se salvaba si la pestaña no se veía.
+- **Cuatro protecciones:**
+
+  | Qué | Dónde | Medido con la base real |
+  |---|---|---|
+  | La página sola ya no manda `fresh=1`; el botón pregunta la huella y relee solo si algo cambió | `refreshAll`, `_past_rows` | 4.8 → 0.1 MB sin cambios |
+  | Las tres partes de "Resultados" comparten una lectura (`_PAST_LOCK`, `PAST_SHARE_S`) | `_past_rows` | 4.8 → 1.9 MB al abrir |
+  | Tras 30 min sin mouse, teclado ni toque, la página espera y dice "En pausa"; al volver se actualiza enseguida. Así la base también se apaga | `usedNow`, `showPaused` | 0 MB |
+  | Tope del día (`DASH_AUTO_MB_DAY`, 60 MB, día UTC): pasado, lo que la página pide sola se contesta con lo último que leyó y dice de qué hora es. El botón siempre lee | `_automatic_reads_have_a_ceiling` | 60 MB al día en el peor caso, 1.9 GB al mes |
+
+- **Chequeo 30:** avisa si el dashboard leyó más de 100 MB en 24 h (`DASH_ALERT_MB_DAY`).
+- Lo cubre `tests/test_dashboard_saves_reads.py`.
 
 **El presupuesto del plan gratis (11-nov-2026, v2.12.0).** El dueño, después del bloqueo: "esto tiene
 que funcionar 100% con planes gratis… no debemos sufrir estos ataques y pausar todo por eso". Neon se

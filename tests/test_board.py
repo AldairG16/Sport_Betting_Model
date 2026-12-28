@@ -179,8 +179,9 @@ def test_the_refresh_button_reads_past_results_again_without_the_5_min_cache(das
     c = dash.app.test_client()
     c.get("/api/board/past"); c.get("/api/board/past")
     assert len(calls) == 1                                    # la recarga sola de 5 min usa la caché
+    monkeypatch.setitem(dash._PAST_CACHE, "checked", 0.0)     # el botón, más de 10 s después
     c.get("/api/board/past?fresh=1"); c.get("/api/board/charts?fresh=1")
-    assert len(calls) == 3                                    # el botón lee otra vez
+    assert len(calls) == 2                                    # lee otra vez, una para todo lo que pide junto (v2.34.1)
 
     html = c.get("/").get_data(as_text=True)
     assert 'id="refresh"' in html and 'id="updated"' in html
@@ -246,7 +247,7 @@ def test_leagues_endpoint_and_tab(dash):
         assert el_id in html
     from pathlib import Path
     js = (Path(dash.__file__).parent / "ui_es5.js").read_text(encoding="utf-8")
-    assert "ligas: 'resultados'" in js and "loadLeagues(true)" in js   # la pestaña y el botón Actualizar
+    assert "ligas: 'resultados'" in js and "loadLeagues(manual)" in js   # la pestaña y el botón Actualizar
 
 
 def test_the_header_shows_the_targets_since_oct_22_not_the_frozen_bankroll(monkeypatch):
